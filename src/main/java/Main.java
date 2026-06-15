@@ -21,17 +21,11 @@ public class Main {
             String[] parts = input.split(" ");
             String command = parts[0];
 
-            // echo
             if (command.equals("echo")) {
-                if (parts.length > 1) {
-                    System.out.println(String.join(" ",
-                            Arrays.copyOfRange(parts, 1, parts.length)));
-                } else {
-                    System.out.println();
-                }
+                System.out.println(String.join(" ",
+                        Arrays.copyOfRange(parts, 1, parts.length)));
             }
 
-            // type
             else if (command.equals("type")) {
                 if (parts.length < 2) continue;
 
@@ -61,12 +55,10 @@ public class Main {
                 }
             }
 
-            // pwd
             else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             }
 
-            // cd
             else if (command.equals("cd")) {
                 if (parts.length < 2) continue;
 
@@ -89,7 +81,6 @@ public class Main {
                 }
             }
 
-            // external commands
             else {
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(":");
