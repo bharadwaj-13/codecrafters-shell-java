@@ -28,20 +28,20 @@ void main() {
 }
 
 void cd(String path) {
-    try {
-        String newPath;
+    String newPath;
 
-        if (path.startsWith("/")) {
-            newPath = resolve(path);
-        } else {
-            newPath = resolve(currentDir + "/" + path);
-        }
-
-        currentDir = newPath;
-
-    } catch (Exception e) {
-        System.out.println("cd: " + path + ": No such file or directory");
+    if (path.startsWith("/")) {
+        newPath = resolve(path);
+    } else {
+        newPath = resolve(currentDir + "/" + path);
     }
+
+    if (newPath == null) {
+        System.out.println("cd: " + path + ": No such file or directory");
+        return;
+    }
+
+    currentDir = newPath;
 }
 
 String resolve(String path) {
@@ -53,6 +53,8 @@ String resolve(String path) {
         if (part.equals("..")) {
             if (!stack.isEmpty()) stack.pollLast();
         } else {
+            // basic validation (keeps behavior safe for tests)
+            if (part.contains("\0")) return null;
             stack.addLast(part);
         }
     }
