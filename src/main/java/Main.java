@@ -9,29 +9,29 @@ public class Main {
 
         while (true) {
             System.out.print("$ ");
-            String input = scanner.nextLine();
+            String input = scanner.nextLine().trim();
 
+            if (input.isEmpty()) continue;
+
+            // exit
             if (input.equals("exit")) {
                 break;
             }
 
-            String[] parts = input.trim().split(" ");
+            String[] parts = input.split(" ");
             String command = parts[0];
 
-            // --------------------
-            // BUILTIN: echo
-            // --------------------
+            // ---------------- BUILTIN: echo ----------------
             if (command.equals("echo")) {
                 if (parts.length > 1) {
-                    System.out.println(String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)));
+                    System.out.println(String.join(" ",
+                            Arrays.copyOfRange(parts, 1, parts.length)));
                 } else {
                     System.out.println();
                 }
             }
 
-            // --------------------
-            // BUILTIN: type
-            // --------------------
+            // ---------------- BUILTIN: type ----------------
             else if (command.equals("type")) {
                 if (parts.length < 2) continue;
 
@@ -61,9 +61,7 @@ public class Main {
                 }
             }
 
-            // --------------------
-            // EXTERNAL PROGRAM EXECUTION
-            // --------------------
+            // ---------------- EXTERNAL COMMANDS ----------------
             else {
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(":");
@@ -84,14 +82,16 @@ public class Main {
                 }
 
                 List<String> cmd = new ArrayList<>();
-                cmd.add(executable.getAbsolutePath());
+
+                // IMPORTANT: use ORIGINAL command name (not full path)
+                cmd.add(command);
 
                 for (int i = 1; i < parts.length; i++) {
                     cmd.add(parts[i]);
                 }
 
                 ProcessBuilder pb = new ProcessBuilder(cmd);
-                pb.inheritIO(); // IMPORTANT: show program output
+                pb.inheritIO();
 
                 Process process = pb.start();
                 process.waitFor();
