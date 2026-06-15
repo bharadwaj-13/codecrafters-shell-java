@@ -8,6 +8,8 @@ public class Main {
         Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
 
         while (true) {
+
+            // ✅ ALWAYS PRINT PROMPT FIRST
             System.out.print("$ ");
             String input = scanner.nextLine().trim();
 
@@ -20,7 +22,7 @@ public class Main {
             String[] parts = input.split(" ");
             String command = parts[0];
 
-            // ---------------- echo ----------------
+            // echo
             if (command.equals("echo")) {
                 if (parts.length > 1) {
                     System.out.println(String.join(" ",
@@ -30,7 +32,7 @@ public class Main {
                 }
             }
 
-            // ---------------- type ----------------
+            // type
             else if (command.equals("type")) {
                 if (parts.length < 2) continue;
 
@@ -60,12 +62,12 @@ public class Main {
                 }
             }
 
-            // ---------------- pwd ----------------
+            // pwd
             else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             }
 
-            // ---------------- cd (UPDATED) ----------------
+            // cd
             else if (command.equals("cd")) {
                 if (parts.length < 2) continue;
 
@@ -75,11 +77,11 @@ public class Main {
                 File target = new File(currentDir, inputPath);
 
                 try {
-                    String resolvedPath = target.getCanonicalPath();
-                    File dir = new File(resolvedPath);
+                    String resolved = target.getCanonicalPath();
+                    File dir = new File(resolved);
 
                     if (dir.exists() && dir.isDirectory()) {
-                        System.setProperty("user.dir", resolvedPath);
+                        System.setProperty("user.dir", resolved);
                     } else {
                         System.out.println("cd: " + inputPath + ": No such file or directory");
                     }
@@ -88,7 +90,7 @@ public class Main {
                 }
             }
 
-            // ---------------- external commands ----------------
+            // external commands
             else {
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(":");
