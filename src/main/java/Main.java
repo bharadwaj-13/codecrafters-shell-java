@@ -5,7 +5,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        Set<String> builtins = Set.of("echo", "exit", "type", "pwd");
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
 
         while (true) {
             System.out.print("$ ");
@@ -65,6 +65,21 @@ public class Main {
                 System.out.println(System.getProperty("user.dir"));
             }
 
+            // ---------------- cd ----------------
+            else if (command.equals("cd")) {
+                if (parts.length < 2) continue;
+
+                String path = parts[1];
+
+                File dir = new File(path);
+
+                if (dir.exists() && dir.isDirectory()) {
+                    System.setProperty("user.dir", dir.getAbsolutePath());
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+            }
+
             // ---------------- external commands ----------------
             else {
                 String pathEnv = System.getenv("PATH");
@@ -86,7 +101,7 @@ public class Main {
                 }
 
                 List<String> cmd = new ArrayList<>();
-                cmd.add(command); // IMPORTANT FIX
+                cmd.add(command);
 
                 for (int i = 1; i < parts.length; i++) {
                     cmd.add(parts[i]);
