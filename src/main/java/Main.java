@@ -1,23 +1,22 @@
-import java.util.*;
+static String resolve(String path) {
+    Deque<String> stack = new ArrayDeque<>();
 
-public class Main {
-    public static void main(String[] args) throws Exception {
-        Scanner sc = new Scanner(System.in);
+    for (String part : path.split("/")) {
+        if (part.equals("") || part.equals(".")) continue;
 
-        while (true) {
-            System.out.print("$ ");
-            if (!sc.hasNextLine()) break;
-
-            String input = sc.nextLine();
-
-            if (input.equals("exit")) break;
-
-            if (input.startsWith("cd ")) {
-                String path = input.substring(3).trim();
-                // call your cd logic here
-            } else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
-            }
+        if (part.equals("..")) {
+            if (!stack.isEmpty()) stack.pollLast();
+        } else {
+            stack.addLast(part);
         }
     }
+
+    StringBuilder sb = new StringBuilder();
+    if (stack.isEmpty()) return "/";
+
+    for (String dir : stack) {
+        sb.append("/").append(dir);
+    }
+
+    return sb.toString();
 }
