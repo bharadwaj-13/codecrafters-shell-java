@@ -5,7 +5,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        Set<String> builtins = Set.of("echo", "exit", "type");
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd");
 
         while (true) {
             System.out.print("$ ");
@@ -13,7 +13,6 @@ public class Main {
 
             if (input.isEmpty()) continue;
 
-            // exit
             if (input.equals("exit")) {
                 break;
             }
@@ -21,7 +20,7 @@ public class Main {
             String[] parts = input.split(" ");
             String command = parts[0];
 
-            // ---------------- BUILTIN: echo ----------------
+            // ---------------- echo ----------------
             if (command.equals("echo")) {
                 if (parts.length > 1) {
                     System.out.println(String.join(" ",
@@ -31,7 +30,7 @@ public class Main {
                 }
             }
 
-            // ---------------- BUILTIN: type ----------------
+            // ---------------- type ----------------
             else if (command.equals("type")) {
                 if (parts.length < 2) continue;
 
@@ -61,7 +60,12 @@ public class Main {
                 }
             }
 
-            // ---------------- EXTERNAL COMMANDS ----------------
+            // ---------------- pwd ----------------
+            else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+            }
+
+            // ---------------- external commands ----------------
             else {
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(":");
@@ -82,9 +86,7 @@ public class Main {
                 }
 
                 List<String> cmd = new ArrayList<>();
-
-                // IMPORTANT: use ORIGINAL command name (not full path)
-                cmd.add(command);
+                cmd.add(command); // IMPORTANT FIX
 
                 for (int i = 1; i < parts.length; i++) {
                     cmd.add(parts[i]);
