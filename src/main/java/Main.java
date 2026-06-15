@@ -9,7 +9,6 @@ public class Main {
 
         while (true) {
 
-            // ✅ ALWAYS PRINT PROMPT FIRST
             System.out.print("$ ");
             String input = scanner.nextLine().trim();
 
