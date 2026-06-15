@@ -65,18 +65,26 @@ public class Main {
                 System.out.println(System.getProperty("user.dir"));
             }
 
-            // ---------------- cd ----------------
+            // ---------------- cd (UPDATED) ----------------
             else if (command.equals("cd")) {
                 if (parts.length < 2) continue;
 
-                String path = parts[1];
+                String inputPath = parts[1];
+                String currentDir = System.getProperty("user.dir");
 
-                File dir = new File(path);
+                File target = new File(currentDir, inputPath);
 
-                if (dir.exists() && dir.isDirectory()) {
-                    System.setProperty("user.dir", dir.getAbsolutePath());
-                } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                try {
+                    String resolvedPath = target.getCanonicalPath();
+                    File dir = new File(resolvedPath);
+
+                    if (dir.exists() && dir.isDirectory()) {
+                        System.setProperty("user.dir", resolvedPath);
+                    } else {
+                        System.out.println("cd: " + inputPath + ": No such file or directory");
+                    }
+                } catch (IOException e) {
+                    System.out.println("cd: " + inputPath + ": No such file or directory");
                 }
             }
 
