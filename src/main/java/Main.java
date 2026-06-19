@@ -33,20 +33,31 @@ public class Main {
 
             // Handle > and 1>
             String outputFile = null;
+String errorFile = null;
 
-            for (int i = 0; i < argsList.size(); i++) {
-                String s = argsList.get(i);
+for (int i = 0; i < argsList.size(); i++) {
+    String s = argsList.get(i);
 
-                if (s.equals(">") || s.equals("1>")) {
-                    if (i + 1 < argsList.size()) {
-                        outputFile = argsList.get(i + 1);
-                        argsList =
-                                new ArrayList<>(
-                                        argsList.subList(0, i));
-                    }
-                    break;
-                }
-            }
+    if (s.equals(">") || s.equals("1>")) {
+        if (i + 1 < argsList.size()) {
+            outputFile = argsList.get(i + 1);
+            argsList =
+                    new ArrayList<>(
+                            argsList.subList(0, i));
+        }
+        break;
+    }
+
+    if (s.equals("2>")) {
+        if (i + 1 < argsList.size()) {
+            errorFile = argsList.get(i + 1);
+            argsList =
+                    new ArrayList<>(
+                            argsList.subList(0, i));
+        }
+        break;
+    }
+}
 
             if (argsList.isEmpty()) {
                 continue;
@@ -129,11 +140,12 @@ public class Main {
                             currentWorkingDirectory.toString()
                     );
                 } else {
-                    System.out.println(
-                            "cd: "
-                                    + originalTarget
-                                    + ": No such file or directory"
-                    );
+                    writeError(
+        "cd: "
+                + originalTarget
+                + ": No such file or directory",
+        errorFile
+);
                 }
             }
 
@@ -176,38 +188,46 @@ public class Main {
 
             // external commands
             else {
-                String executablePath =
-                        findExecutable(cmd);
+    String executablePath =
+            findExecutable(cmd);
 
-                if (executablePath != null) {
-                    ProcessBuilder pb =
-                            new ProcessBuilder(argsList);
+    if (executablePath != null) {
+        ProcessBuilder pb =
+                new ProcessBuilder(argsList);
 
-                    pb.directory(
-                            currentWorkingDirectory.toFile()
-                    );
+        pb.directory(
+                currentWorkingDirectory.toFile()
+        );
 
-                    if (outputFile != null) {
-                        pb.redirectOutput(
-                                new File(outputFile)
-                        );
+        if (outputFile != null) {
+            pb.redirectOutput(
+                    new File(outputFile)
+            );
+        } else {
+            pb.redirectOutput(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+        }
 
-                        // stderr still goes to terminal
-                        pb.redirectError(
-                                ProcessBuilder.Redirect.INHERIT
-                        );
-                    } else {
-                        pb.inheritIO();
-                    }
+        if (errorFile != null) {
+            pb.redirectError(
+                    new File(errorFile)
+            );
+        } else {
+            pb.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+        }
 
-                    Process process = pb.start();
-                    process.waitFor();
-                } else {
-                    System.out.println(
-                            cmd + ": command not found"
-                    );
-                }
-            }
+        Process process = pb.start();
+        process.waitFor();
+    } else {
+        writeError(
+                cmd + ": command not found",
+                errorFile
+        );
+    }
+}
         }
     }
 
@@ -342,4 +362,19 @@ public class Main {
 
         return null;
     }
+
+    private static void writeError(
+        String text,
+        String errorFile
+) throws Exception {
+
+    if (errorFile == null) {
+        System.err.println(text);
+    } else {
+        Files.writeString(
+                Paths.get(errorFile),
+                text + System.lineSeparator()
+        );
+    }
+}
 }
