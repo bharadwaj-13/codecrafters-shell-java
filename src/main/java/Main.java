@@ -23,7 +23,7 @@ public class Main {
                 continue;
             }
 
-            // ... (your existing single command code remains the same)
+            // Single command handling (your original logic)
             List<String> tokens = tokenize(input);
             if (tokens.isEmpty()) continue;
 
@@ -112,8 +112,7 @@ public class Main {
         List<Process> processes = new ArrayList<>();
 
         for (int i = 0; i < parts.length; i++) {
-            String part = parts[i].trim();
-            List<String> tokens = tokenize(part);
+            List<String> tokens = tokenize(parts[i].trim());
             if (tokens.isEmpty()) continue;
 
             String cmdName = tokens.get(0);
@@ -125,11 +124,11 @@ public class Main {
                     System.out.print(output);
                 } else {
                     ProcessBuilder pb = new ProcessBuilder("cat");
-                    Process catProc = pb.start();
-                    try (PrintWriter pw = new PrintWriter(catProc.getOutputStream(), true)) {
+                    Process cat = pb.start();
+                    try (PrintWriter pw = new PrintWriter(cat.getOutputStream(), true)) {
                         pw.print(output);
                     }
-                    processes.add(catProc);
+                    processes.add(cat);
                 }
                 continue;
             }
@@ -141,10 +140,10 @@ public class Main {
             }
 
             ProcessBuilder pb = new ProcessBuilder();
-            List<String> fullCmd = new ArrayList<>();
-            fullCmd.add(execPath);
-            fullCmd.addAll(cmdArgs);
-            pb.command(fullCmd);
+            List<String> full = new ArrayList<>();
+            full.add(execPath);
+            full.addAll(cmdArgs);
+            pb.command(full);
             pb.directory(cwd.toFile());
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
@@ -158,26 +157,23 @@ public class Main {
             processes.add(proc);
         }
 
-        // Pipe data from one process to the next
+        // Transfer data between processes
         for (int i = 0; i < processes.size() - 1; i++) {
-            Process src = processes.get(i);
-            Process dest = processes.get(i + 1);
-
+            Process from = processes.get(i);
+            Process to = processes.get(i + 1);
             new Thread(() -> {
-                try (InputStream is = src.getInputStream();
-                     OutputStream os = dest.getOutputStream()) {
-                    is.transferTo(os);
-                    os.close();
+                try {
+                    from.getInputStream().transferTo(to.getOutputStream());
+                    to.getOutputStream().close();
                 } catch (IOException ignored) {}
             }).start();
         }
 
-        // For cases like tail -f | head, we don't wait forever
-        // We wait a reasonable time or just let head finish
+        // Wait only for commands that should finish (like head)
         for (Process p : processes) {
             try {
-                p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (InterruptedException ignored) {}
+                p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception ignored) {}
         }
     }
 
@@ -186,18 +182,15 @@ public class Main {
         if (cmd.equals("pwd")) return cwd.toString() + "\n";
         if (cmd.equals("type")) {
             String arg = args.isEmpty() ? "" : args.get(0);
-            Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs");
-            if (builtins.contains(arg)) {
-                return arg + " is a shell builtin\n";
-            } else {
-                String path = findInPath(arg);
-                return (path != null ? arg + " is " + path : arg + ": not found") + "\n";
-            }
+            Set<String> b = Set.of("exit", "echo", "type", "pwd", "cd", "jobs");
+            if (b.contains(arg)) return arg + " is a shell builtin\n";
+            String p = findInPath(arg);
+            return (p != null ? arg + " is " + p : arg + ": not found") + "\n";
         }
         return "";
     }
 
-    // ==================== Your original methods (keep them as-is) ====================
+    // ==================== YOUR ORIGINAL METHODS (unchanged) ====================
     static int allocateJobId() {
         for (int i = 1; i < nextJobId; i++) {
             if (!jobs.containsKey(i)) return i;
