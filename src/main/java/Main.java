@@ -1,14 +1,10 @@
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.io.File;
 
 public class Main {
     public static void main(String[] args) throws Exception {
         BufferedReader reader =
                 new BufferedReader(new InputStreamReader(System.in));
-
-        File currentDirectory =
-                new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
@@ -39,49 +35,30 @@ public class Main {
             // pwd
             else if (command.equals("pwd")) {
                 System.out.println(
-                        currentDirectory.getCanonicalPath());
+                        System.getProperty("user.dir"));
             }
 
-            // cd
-            else if (command.equals("cd")) {
-                String path =
-                        (parts.length > 1) ? parts[1] : "~";
-
-                File newDir;
-
-                // cd ~
-                if (path.equals("~")) {
-                    newDir =
-                            new File(System.getenv("HOME"));
-                } else {
-                    File file = new File(path);
-
-                    // Absolute path
-                    if (file.isAbsolute()) {
-                        newDir = file;
-                    }
-                    // Relative path
-                    else {
-                        newDir =
-                                new File(currentDirectory,
-                                         path);
-                    }
+            // type
+            else if (command.equals("type")) {
+                if (parts.length < 2) {
+                    continue;
                 }
 
-                // Resolves ., .., ../../, etc.
-                newDir = newDir.getCanonicalFile();
+                String cmd = parts[1];
 
-                if (newDir.exists()
-                        && newDir.isDirectory()) {
-                    currentDirectory = newDir;
+                if (cmd.equals("echo")
+                        || cmd.equals("exit")
+                        || cmd.equals("type")
+                        || cmd.equals("pwd")) {
+                    System.out.println(
+                            cmd + " is a shell builtin");
                 } else {
                     System.out.println(
-                            "cd: " + path
-                            + ": No such file or directory");
+                            cmd + ": not found");
                 }
             }
 
-            // Unknown command
+            // unknown command
             else {
                 System.out.println(
                         command + ": command not found");
