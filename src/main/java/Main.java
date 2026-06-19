@@ -19,7 +19,7 @@ public class Main {
             }
             String input = sc.nextLine();
 
-            // Parse the command line into arguments handling single quotes
+            // Parse the command line into arguments handling single and double quotes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -30,7 +30,7 @@ public class Main {
             if (cmd.equals("exit")) {
                 break;
             } else if (cmd.equals("echo")) {
-                // For echo, print all parsed arguments separated by a single space
+                // Print all parsed arguments separated by a single space
                 StringBuilder sb = new StringBuilder();
                 for (int i = 1; i < argsList.size(); i++) {
                     sb.append(argsList.get(i));
@@ -89,7 +89,6 @@ public class Main {
                 String executablePath = findExecutable(cmd);
 
                 if (executablePath != null) {
-                    // Pass the correctly parsed argument array to ProcessBuilder
                     ProcessBuilder pb = new ProcessBuilder(argsList);
                     pb.directory(currentWorkingDirectory.toFile());
                     pb.inheritIO();
@@ -104,35 +103,41 @@ public class Main {
 
     /**
      * Parses the command line string into separate arguments.
-     * Handles single quotes (''), preserves internal spaces, and concatenates adjacent strings.
+     * Handles single quotes (''), double quotes (""), and non-quoted text blocks.
      */
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
         boolean inSingleQuotes = false;
-        boolean hasContent = false; // Tracks if a token has been initiated (even if it's empty quotes '')
+        boolean inDoubleQuotes = false;
+        boolean hasContent = false; // Ensures empty quotes register a valid token context
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuotes) {
+                // Toggle single quotes state if not nested inside double quotes
                 inSingleQuotes = !inSingleQuotes;
-                hasContent = true; // Mark as true so empty quotes '' register as part of a token context
-            } else if (Character.isWhitespace(c) && !inSingleQuotes) {
-                // If we hit whitespace outside quotes, it ends the current token
+                hasContent = true;
+            } else if (c == '"' && !inSingleQuotes) {
+                // Toggle double quotes state if not nested inside single quotes
+                inDoubleQuotes = !inDoubleQuotes;
+                hasContent = true;
+            } else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
+                // Whitespace is a token delimiter ONLY when completely unquoted
                 if (hasContent || currentToken.length() > 0) {
                     tokens.add(currentToken.toString());
                     currentToken.setLength(0);
                     hasContent = false;
                 }
             } else {
-                // Add character literally
+                // Consume characters literally
                 currentToken.append(c);
                 hasContent = true;
             }
         }
 
-        // Add the final token if one exists
+        // Catch the remaining token block
         if (hasContent || currentToken.length() > 0) {
             tokens.add(currentToken.toString());
         }
