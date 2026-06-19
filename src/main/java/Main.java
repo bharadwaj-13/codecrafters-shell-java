@@ -1,6 +1,5 @@
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,19 +24,15 @@ public class Main {
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
 
-            // Split by pipes first (top level)
-            String[] pipelineCommands = input.split("\\s*\\|\\s*");
-
-            if (pipelineCommands.length > 1) {
-                executePipeline(pipelineCommands);
+            if (input.contains("|")) {
+                executePipeline(input);
                 continue;
             }
 
-            // No pipeline → original single command handling
+            // Single command handling (your original logic)
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
-            // ... (keep your existing redirection + background logic)
             String outputFile = null;
             boolean outputAppend = false;
             String errorFile = null;
@@ -93,8 +88,8 @@ public class Main {
             } else if (command.equals("pwd")) {
                 printLine(currentDir.toString(), outputFile, outputAppend, errorFile);
             } else if (command.equals("cd")) {
-                String target = cmdArgs.isEmpty() ? System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home") : cmdArgs.get(0);
-                if (target.equals("~")) target = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
+                String target = cmdArgs.isEmpty() ? (System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home")) : cmdArgs.get(0);
+                if ("~".equals(target)) target = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
                 Path newDir = currentDir.resolve(target).normalize();
                 if (Files.isDirectory(newDir)) {
                     currentDir = newDir;
@@ -105,13 +100,9 @@ public class Main {
                 printLine(String.join(" ", cmdArgs), outputFile, outputAppend, errorFile);
             } else if (command.equals("type")) {
                 String arg = cmdArgs.isEmpty() ? "" : cmdArgs.get(0);
-                String msg;
-                if (builtins.contains(arg)) {
-                    msg = arg + " is a shell builtin";
-                } else {
-                    String found = findInPath(arg);
-                    msg = found != null ? arg + " is " + found : arg + ": not found";
-                }
+                String msg = builtins.contains(arg) ? 
+                    arg + " is a shell builtin" : 
+                    (findInPath(arg) != null ? arg + " is " + findInPath(arg) : arg + ": not found");
                 printLine(msg, outputFile, outputAppend, errorFile);
             } else {
                 executeExternal(command, cmdArgs, outputFile, outputAppend, errorFile, errorAppend, background);
@@ -119,41 +110,58 @@ public class Main {
         }
     }
 
-    private static void executePipeline(String[] pipelineParts) throws Exception {
-        Process[] processes = new Process[pipelineParts.length];
-        for (int i = 0; i < pipelineParts.length; i++) {
-            List<String> tokens = parseArgs(pipelineParts[i].trim());
+    private static void executePipeline(String input) throws Exception {
+        String[] parts = input.split("\\s*\\|\\s*");
+        List<Process> processes = new ArrayList<>();
+
+        Process previous = null;
+
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i].trim();
+            List<String> tokens = parseArgs(part);
             if (tokens.isEmpty()) continue;
 
-            String cmd = tokens.get(0);
+            String cmdName = tokens.get(0);
             List<String> cmdArgs = tokens.subList(1, tokens.size());
 
-            String execPath = findInPath(cmd);
+            String execPath = findInPath(cmdName);
             if (execPath == null) {
-                System.out.println(cmd + ": command not found");
+                System.out.println(cmdName + ": command not found");
                 return;
             }
 
             ProcessBuilder pb = new ProcessBuilder();
-            pb.command(execPath);
-            pb.command().addAll(cmdArgs);
+            List<String> fullCmd = new ArrayList<>();
+            fullCmd.add(execPath);
+            fullCmd.addAll(cmdArgs);
+            pb.command(fullCmd);
             pb.directory(currentDir.toFile());
 
-            if (i > 0) {
-                pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+            // Pipe setup
+            if (previous != null) {
+                pb.redirectInput(previous.getInputStream());
             }
-            if (i < pipelineParts.length - 1) {
+            if (i < parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
             } else {
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-            processes[i] = pb.start();
+            Process proc = pb.start();
+            processes.add(proc);
+
+            if (previous != null) {
+                previous.getOutputStream().close(); // Important for chaining
+            }
+            previous = proc;
         }
 
-        // Wait for all processes
+        // Wait for all
         for (Process p : processes) {
-            if (p != null) p.waitFor();
+            try {
+                p.waitFor();
+            } catch (InterruptedException ignored) {}
         }
     }
 
@@ -161,7 +169,6 @@ public class Main {
                                         String outputFile, boolean outputAppend,
                                         String errorFile, boolean errorAppend,
                                         boolean background) throws Exception {
-
         String execPath = findInPath(command);
         if (execPath == null) {
             System.out.println(command + ": command not found");
@@ -169,8 +176,10 @@ public class Main {
         }
 
         ProcessBuilder pb = new ProcessBuilder();
-        pb.command(execPath);
-        pb.command().addAll(cmdArgs);
+        List<String> fullCmd = new ArrayList<>();
+        fullCmd.add(execPath);
+        fullCmd.addAll(cmdArgs);
+        pb.command(fullCmd);
         pb.directory(currentDir.toFile());
 
         if (outputFile != null) {
@@ -199,7 +208,7 @@ public class Main {
         }
     }
 
-    // Keep all your helper methods: printLine, printErr, parseArgs, findInPath
+    // Helper methods (unchanged)
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
@@ -234,9 +243,11 @@ public class Main {
             } else if (inDoubleQuote) {
                 if (c == '"') inDoubleQuote = false;
                 else if (c == '\\' && i + 1 < input.length()) {
-                    char next = input.charAt(++i);
-                    if (next == '"' || next == '\\' || next == '$') current.append(next);
-                    else current.append(c).append(next);
+                    char next = input.charAt(i + 1);
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                    } else current.append(c);
                 } else current.append(c);
             } else {
                 if (c == '\\' && i + 1 < input.length()) {
