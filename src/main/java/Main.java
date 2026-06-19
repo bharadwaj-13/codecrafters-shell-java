@@ -3,7 +3,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 public class Main {
 
@@ -11,7 +10,7 @@ public class Main {
         int jobId;
         long pid;
         Process process;
-        String command;        // Command without the trailing &
+        String command;        // Clean command without &
         boolean isBackground;
 
         Job(int jobId, Process process, String command, boolean isBackground) {
@@ -23,12 +22,12 @@ public class Main {
         }
     }
 
-    private static final List<Job> jobs = new CopyOnWriteArrayList<>();
+    private static final List<Job> jobs = new ArrayList<>();
     private static int nextJobId = 1;
 
     public static void main(String[] args) {
         while (true) {
-            reapCompletedJobs();
+            reapCompletedJobs();           // Reap before prompt
 
             System.out.print("$ ");
             System.out.flush();
@@ -55,8 +54,6 @@ public class Main {
 
             String cmd = tokens[0];
             String[] arguments = Arrays.copyOfRange(tokens, 1, tokens.length);
-            
-            // Store clean command (without &)
             String cleanCommand = String.join(" ", tokens);
 
             try {
@@ -163,7 +160,7 @@ public class Main {
     private static void handleJobs() {
         reapCompletedJobs();
 
-        for (Job job : new ArrayList<>(jobs)) {   // Copy to avoid modification issues
+        for (Job job : new ArrayList<>(jobs)) {   // Safe copy
             boolean done = isProcessDone(job.process);
             String status = done ? "Done" : "Running";
             String display = job.command;
@@ -175,13 +172,7 @@ public class Main {
     }
 
     private static void reapCompletedJobs() {
-        Iterator<Job> it = jobs.iterator();
-        while (it.hasNext()) {
-            Job job = it.next();
-            if (isProcessDone(job.process)) {
-                it.remove();        // Remove after it has been shown as Done
-            }
-        }
+        jobs.removeIf(job -> isProcessDone(job.process));
     }
 
     private static boolean isProcessDone(Process p) {
