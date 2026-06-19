@@ -27,7 +27,7 @@ public class Main {
                 continue;
             }
 
-            // === SINGLE COMMAND (your original logic) ===
+            // Single command handling (unchanged)
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
@@ -111,6 +111,7 @@ public class Main {
     private static void executePipeline(String input) throws Exception {
         String[] parts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
+        Process previous = null;
 
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i].trim();
@@ -120,6 +121,28 @@ public class Main {
             String cmdName = tokens.get(0);
             List<String> cmdArgs = tokens.subList(1, tokens.size());
 
+            Set<String> builtins = Set.of("echo", "type", "pwd", "cd", "jobs");
+
+            if (builtins.contains(cmdName)) {
+                // Handle builtin in pipeline (capture output to pipe)
+                String output = executeBuiltinInPipeline(cmdName, cmdArgs);
+                if (i == parts.length - 1) {
+                    System.out.print(output);  // Last command → print to stdout
+                } else {
+                    // Feed output to next process
+                    ProcessBuilder pb = new ProcessBuilder("cat");
+                    pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                    Process catProc = pb.start();
+                    try (PrintStream ps = new PrintStream(catProc.getOutputStream())) {
+                        ps.print(output);
+                    }
+                    processes.add(catProc);
+                    previous = catProc;
+                }
+                continue;
+            }
+
+            // External command
             String execPath = findInPath(cmdName);
             if (execPath == null) {
                 System.out.println(cmdName + ": command not found");
@@ -134,34 +157,49 @@ public class Main {
             pb.directory(currentDir.toFile());
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-            if (i == 0) {
+            if (previous != null) {
+                pb.redirectInput(previous.getInputStream());
+            }
+            if (i < parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
             } else {
-                // Will be connected manually
-            }
-
-            if (i == parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
 
             Process proc = pb.start();
             processes.add(proc);
-        }
-
-        // Connect pipes
-        for (int i = 0; i < processes.size() - 1; i++) {
-            Process prev = processes.get(i);
-            Process next = processes.get(i + 1);
-            new Thread(() -> {
-                try (var in = prev.getInputStream(); var out = next.getOutputStream()) {
-                    in.transferTo(out);
-                } catch (IOException ignored) {}
-            }).start();
+            if (previous != null) {
+                previous.getOutputStream().close();
+            }
+            previous = proc;
         }
 
         // Wait for all processes
         for (Process p : processes) {
-            p.waitFor();
+            if (p != null) p.waitFor();
+        }
+    }
+
+    private static String executeBuiltinInPipeline(String cmd, List<String> args) {
+        try {
+            if (cmd.equals("echo")) {
+                return String.join(" ", args) + "\n";
+            } else if (cmd.equals("type")) {
+                String arg = args.isEmpty() ? "" : args.get(0);
+                Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
+                if (builtins.contains(arg)) {
+                    return arg + " is a shell builtin\n";
+                } else {
+                    String path = findInPath(arg);
+                    return path != null ? arg + " is " + path + "\n" : arg + ": not found\n";
+                }
+            } else if (cmd.equals("pwd")) {
+                return currentDir.toString() + "\n";
+            }
+            // Add more builtins as needed
+            return "";
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -208,7 +246,7 @@ public class Main {
         }
     }
 
-    // === Helper methods (unchanged) ===
+    // === Your helper methods (unchanged) ===
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
