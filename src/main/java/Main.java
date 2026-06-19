@@ -27,7 +27,7 @@ public class Main {
                 continue;
             }
 
-            // Single command
+            // Single command handling
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
@@ -109,98 +109,68 @@ public class Main {
     }
 
     private static void executePipeline(String input) throws Exception {
-        String[] parts = input.split("\\s*\\|\\s*");
-        List<Process> processes = new ArrayList<>();
+        String[] pipeParts = input.split("\\s*\\|\\s*");
+        List<ProcessBuilder> builders = new ArrayList<>();
 
-        for (int i = 0; i < parts.length; i++) {
-            String part = parts[i].trim();
-            List<String> tokens = parseArgs(part);
+        for (String part : pipeParts) {
+            List<String> tokens = parseArgs(part.trim());
             if (tokens.isEmpty()) continue;
 
-            String cmdName = tokens.get(0);
-            List<String> cmdArgs = tokens.subList(1, tokens.size());
+            String cmd = tokens.get(0);
+            List<String> args = tokens.subList(1, tokens.size());
 
-            Set<String> builtins = Set.of("echo", "type", "pwd", "cd", "jobs");
-
-            if (builtins.contains(cmdName)) {
-                String output = executeBuiltinInPipeline(cmdName, cmdArgs);
-                if (i == parts.length - 1) {
-                    System.out.print(output);
-                } else {
-                    // Feed to next command via cat
-                    ProcessBuilder pb = new ProcessBuilder("cat");
-                    pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                    Process catProc = pb.start();
-                    try (PrintWriter pw = new PrintWriter(catProc.getOutputStream(), true)) {
-                        pw.print(output);
-                    }
-                    processes.add(catProc);
-                }
+            if (Set.of("echo", "type", "pwd").contains(cmd)) {
+                // Simple builtin handling for pipeline
+                String output = executeBuiltinForPipeline(cmd, args);
+                ProcessBuilder pb = new ProcessBuilder("cat");
+                builders.add(pb);
+                // We'll handle output later if needed
+                // For simplicity, use echo for builtins in pipeline
+                builders.add(new ProcessBuilder("echo", "-n", output.trim()));
                 continue;
             }
 
-            // External command
-            String execPath = findInPath(cmdName);
+            String execPath = findInPath(cmd);
             if (execPath == null) {
-                System.out.println(cmdName + ": command not found");
+                System.out.println(cmd + ": command not found");
                 return;
             }
 
             ProcessBuilder pb = new ProcessBuilder();
-            List<String> fullCmd = new ArrayList<>();
-            fullCmd.add(execPath);
-            fullCmd.addAll(cmdArgs);
-            pb.command(fullCmd);
+            List<String> full = new ArrayList<>();
+            full.add(execPath);
+            full.addAll(args);
+            pb.command(full);
             pb.directory(currentDir.toFile());
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-            if (i == parts.length - 1) {
-                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-            } else {
-                pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-            }
-
-            Process proc = pb.start();
-            processes.add(proc);
+            builders.add(pb);
         }
 
-        // Pipe data between processes
-        for (int i = 0; i < processes.size() - 1; i++) {
-            Process src = processes.get(i);
-            Process dest = processes.get(i + 1);
-            new Thread(() -> {
-                try {
-                    src.getInputStream().transferTo(dest.getOutputStream());
-                } catch (IOException ignored) {}
-            }).start();
-        }
+        if (builders.isEmpty()) return;
 
-        // Wait for completion
+        List<Process> processes = ProcessBuilder.startPipeline(builders);
+
+        // Wait for all
         for (Process p : processes) {
-            if (p != null) p.waitFor();
+            p.waitFor();
         }
     }
 
-    private static String executeBuiltinInPipeline(String cmd, List<String> args) {
-        try {
-            if (cmd.equals("echo")) {
-                return String.join(" ", args) + "\n";
-            } else if (cmd.equals("type")) {
-                String arg = args.isEmpty() ? "" : args.get(0);
-                Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
-                if (builtins.contains(arg)) {
-                    return arg + " is a shell builtin\n";
-                } else {
-                    String path = findInPath(arg);
-                    return (path != null ? arg + " is " + path : arg + ": not found") + "\n";
-                }
-            } else if (cmd.equals("pwd")) {
-                return currentDir + "\n";
+    private static String executeBuiltinForPipeline(String cmd, List<String> args) {
+        if (cmd.equals("echo")) {
+            return String.join(" ", args);
+        } else if (cmd.equals("type")) {
+            String arg = args.isEmpty() ? "" : args.get(0);
+            Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
+            if (builtins.contains(arg)) {
+                return arg + " is a shell builtin";
+            } else {
+                String path = findInPath(arg);
+                return path != null ? arg + " is " + path : arg + ": not found";
             }
-            return "";
-        } catch (Exception e) {
-            return "";
+        } else if (cmd.equals("pwd")) {
+            return currentDir.toString();
         }
+        return "";
     }
 
     private static void executeExternal(String command, List<String> cmdArgs,
@@ -223,15 +193,10 @@ public class Main {
         if (outputFile != null) {
             pb.redirectOutput(outputAppend ? ProcessBuilder.Redirect.appendTo(new File(outputFile))
                     : ProcessBuilder.Redirect.to(new File(outputFile)));
-        } else {
-            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
-
         if (errorFile != null) {
             pb.redirectError(errorAppend ? ProcessBuilder.Redirect.appendTo(new File(errorFile))
                     : ProcessBuilder.Redirect.to(new File(errorFile)));
-        } else {
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
 
         Process proc = pb.start();
@@ -246,7 +211,7 @@ public class Main {
         }
     }
 
-    // ==================== HELPERS ====================
+    // ==================== HELPERS (unchanged) ====================
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
