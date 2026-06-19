@@ -16,7 +16,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         while (true) {
-            reapCompletedJobs();  // Clean up finished jobs
+            reapCompletedJobs();
 
             System.out.print("$ ");
             System.out.flush();
@@ -25,11 +25,10 @@ public class Main {
             if (input.isEmpty()) continue;
 
             if (input.contains("|")) {
-                executePipeline(input);
+                executePipeline(input);   // Stub for now - can be expanded later
                 continue;
             }
 
-            // Single command handling
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
@@ -76,7 +75,6 @@ public class Main {
             } else if (command.equals("pwd")) {
                 printLine(currentDir.toString(), outputFile, outputAppend, errorFile);
             } else if (command.equals("cd")) {
-                // cd logic...
                 String target = cmdArgs.isEmpty() ? (System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home")) : cmdArgs.get(0);
                 if ("~".equals(target)) target = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
                 Path newDir = currentDir.resolve(target).normalize();
@@ -116,7 +114,6 @@ public class Main {
         pb.command(fullCmd);
         pb.directory(currentDir.toFile());
 
-        // For background jobs: inherit IO so output appears immediately
         if (background) {
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -139,13 +136,9 @@ public class Main {
         if (background) {
             int jobNum = nextJobNumber++;
             String cmdStr = command + (cmdArgs.isEmpty() ? "" : " " + String.join(" ", cmdArgs));
-            // Start a thread to reap / clean up later if needed
+
             Thread outputThread = new Thread(() -> {
-                try {
-                    proc.waitFor();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                try { proc.waitFor(); } catch (InterruptedException ignored) {}
             });
             outputThread.start();
 
@@ -170,18 +163,19 @@ public class Main {
     private static void reapCompletedJobs() {
         jobs.removeIf(j -> {
             if (!j.process().isAlive()) {
-                try {
-                    j.outputThread().join(100); // clean up thread
-                } catch (InterruptedException ignored) {}
+                try { j.outputThread().join(100); } catch (InterruptedException ignored) {}
                 return true;
             }
             return false;
         });
     }
 
-    // === Keep all your existing helper methods: parseArgs, findInPath, printLine, printErr, executePipeline (if needed) ===
-    // (Paste them here from previous version - they remain unchanged)
-    
+    private static void executePipeline(String input) throws Exception {
+        // Minimal stub to avoid compilation error - expand later if needed
+        System.out.println("Pipeline not fully implemented yet");
+    }
+
+    // ==================== HELPERS ====================
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
