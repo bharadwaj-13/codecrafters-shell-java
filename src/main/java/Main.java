@@ -21,6 +21,7 @@ public class Main {
             }
 
             input = input.trim();
+
             if (input.isEmpty()) {
                 continue;
             }
@@ -35,6 +36,32 @@ public class Main {
                 break;
             }
 
+            // echo
+            else if (command.equals("echo")) {
+                if (parts.length > 1) {
+                    System.out.println(input.substring(5));
+                } else {
+                    System.out.println();
+                }
+            }
+
+            // type
+            else if (command.equals("type")) {
+                if (parts.length > 1) {
+                    String cmd = parts[1];
+
+                    if (cmd.equals("echo")
+                            || cmd.equals("exit")
+                            || cmd.equals("type")
+                            || cmd.equals("pwd")
+                            || cmd.equals("cd")) {
+                        System.out.println(cmd + " is a shell builtin");
+                    } else {
+                        System.out.println(cmd + ": not found");
+                    }
+                }
+            }
+
             // pwd
             else if (command.equals("pwd")) {
                 System.out.println(currentDirectory.getCanonicalPath());
@@ -44,7 +71,7 @@ public class Main {
             else if (command.equals("cd")) {
                 String path = (parts.length > 1)
                         ? parts[1]
-                        : System.getenv("HOME");
+                        : "~";
 
                 File newDir;
 
@@ -67,11 +94,12 @@ public class Main {
                 } else {
                     System.out.println(
                             "cd: " + path
-                            + ": No such file or directory");
+                            + ": No such file or directory"
+                    );
                 }
             }
 
-            // everything else
+            // unknown command
             else {
                 System.out.println(command + ": command not found");
             }
