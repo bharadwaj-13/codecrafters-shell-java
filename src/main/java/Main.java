@@ -1,6 +1,4 @@
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.PrintStream;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -29,7 +27,7 @@ public class Main {
                 continue;
             }
 
-            // Single command handling (your original logic)
+            // === SINGLE COMMAND (your original logic) ===
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
@@ -100,8 +98,8 @@ public class Main {
                 printLine(String.join(" ", cmdArgs), outputFile, outputAppend, errorFile);
             } else if (command.equals("type")) {
                 String arg = cmdArgs.isEmpty() ? "" : cmdArgs.get(0);
-                String msg = builtins.contains(arg) ? 
-                    arg + " is a shell builtin" : 
+                String msg = builtins.contains(arg) ?
+                    arg + " is a shell builtin" :
                     (findInPath(arg) != null ? arg + " is " + findInPath(arg) : arg + ": not found");
                 printLine(msg, outputFile, outputAppend, errorFile);
             } else {
@@ -113,8 +111,6 @@ public class Main {
     private static void executePipeline(String input) throws Exception {
         String[] parts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
-
-        Process previous = null;
 
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i].trim();
@@ -136,32 +132,36 @@ public class Main {
             fullCmd.addAll(cmdArgs);
             pb.command(fullCmd);
             pb.directory(currentDir.toFile());
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-            // Pipe setup
-            if (previous != null) {
-                pb.redirectInput(previous.getInputStream());
-            }
-            if (i < parts.length - 1) {
+            if (i == 0) {
                 pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
             } else {
+                // Will be connected manually
+            }
+
+            if (i == parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
             Process proc = pb.start();
             processes.add(proc);
-
-            if (previous != null) {
-                previous.getOutputStream().close(); // Important for chaining
-            }
-            previous = proc;
         }
 
-        // Wait for all
+        // Connect pipes
+        for (int i = 0; i < processes.size() - 1; i++) {
+            Process prev = processes.get(i);
+            Process next = processes.get(i + 1);
+            new Thread(() -> {
+                try (var in = prev.getInputStream(); var out = next.getOutputStream()) {
+                    in.transferTo(out);
+                } catch (IOException ignored) {}
+            }).start();
+        }
+
+        // Wait for all processes
         for (Process p : processes) {
-            try {
-                p.waitFor();
-            } catch (InterruptedException ignored) {}
+            p.waitFor();
         }
     }
 
@@ -208,7 +208,7 @@ public class Main {
         }
     }
 
-    // Helper methods (unchanged)
+    // === Helper methods (unchanged) ===
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
