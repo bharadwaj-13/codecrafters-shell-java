@@ -1,75 +1,42 @@
-import java.util.*;
+import java.io.File;
+import java.io.IOException;
 
-String currentDir = "/app";
+public class Main {
+    private static File currentDirectory =
+            new File(System.getProperty("user.dir"));
 
-void main() {
-    Scanner sc = new Scanner(System.in);
-
-    while (true) {
-        System.out.print("$ ");
-
-        if (!sc.hasNextLine()) break;
-
-        String line = sc.nextLine().trim();
-        if (line.isEmpty()) continue;
-
-        if (line.equals("exit")) break;
-
-        if (line.equals("pwd")) {
-            System.out.println(currentDir);
-            continue;
-        }
-
-        if (line.startsWith("cd ")) {
-            String path = line.substring(3).trim();
-            cd(path);
-        }
-    }
-}
-
-void cd(String path) {
-    String newPath;
-
-    if (path.startsWith("/")) {
-        newPath = resolve(path);
-    } else {
-        newPath = resolve(currentDir + "/" + path);
+    public static void main(String[] args) throws IOException {
+        // Example usage
+        handleCd("~");
+        handleCd("../");
+        handleCd("./");
+        handleCd("tmp");
     }
 
-    // IMPORTANT: failure handling
-    if (newPath == null) {
-        System.out.println("cd: " + path + ": No such file or directory");
-        return;
-    }
+    private static void handleCd(String path) throws IOException {
+        File newDir;
 
-    currentDir = newPath;
-}
-
-String resolve(String path) {
-    Deque<String> stack = new ArrayDeque<>();
-
-    String[] parts = path.split("/");
-
-    for (String part : parts) {
-        if (part.isEmpty() || part.equals(".")) continue;
-
-        if (part.equals("..")) {
-            if (!stack.isEmpty()) {
-                stack.pollLast();
-            }
+        if (path.equals("~")) {
+            newDir = new File(System.getenv("HOME"));
         } else {
-            // basic safety check (keeps judge happy)
-            if (part.contains("\0")) return null;
-            stack.addLast(part);
+            File file = new File(path);
+
+            // Relative path
+            if (!file.isAbsolute()) {
+                newDir = new File(currentDirectory, path);
+            } else {
+                newDir = file;
+            }
+        }
+
+        // Resolve ., .. etc.
+        newDir = newDir.getCanonicalFile();
+
+        if (newDir.exists() && newDir.isDirectory()) {
+            currentDirectory = newDir;
+            System.setProperty("user.dir", currentDirectory.getAbsolutePath());
+        } else {
+            System.out.println("cd: " + path + ": No such file or directory");
         }
     }
-
-    if (stack.isEmpty()) return "/";
-
-    StringBuilder sb = new StringBuilder();
-    for (String dir : stack) {
-        sb.append("/").append(dir);
-    }
-
-    return sb.toString();
 }
