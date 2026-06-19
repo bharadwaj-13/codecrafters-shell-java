@@ -115,7 +115,7 @@ public class Main {
     for (int i = 0; i < input.length(); i++) {
         char c = input.charAt(i);
 
-        // Backslashes inside single quotes are literal
+        // Inside single quotes
         if (inSingleQuotes) {
             if (c == '\'') {
                 inSingleQuotes = false;
@@ -131,7 +131,6 @@ public class Main {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
 
-                    // Only these are escaped in double quotes
                     if (next == '\\'
                             || next == '"'
                             || next == '$'
@@ -190,15 +189,20 @@ public class Main {
 }
 
     private static String findExecutable(String cmd) {
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv != null) {
-            for (String dir : pathEnv.split(File.pathSeparator)) {
-                Path fullPath = Paths.get(dir, cmd);
-                if (Files.isExecutable(fullPath)) {
-                    return fullPath.toString();
-                }
-            }
-        }
+    String pathEnv = System.getenv("PATH");
+
+    if (pathEnv == null) {
         return null;
     }
+
+    for (String dir : pathEnv.split(File.pathSeparator)) {
+        Path fullPath = Paths.get(dir, cmd);
+
+        if (Files.isExecutable(fullPath)) {
+            return fullPath.toString();
+        }
+    }
+
+    return null;
+}
 }
