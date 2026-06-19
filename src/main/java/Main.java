@@ -47,20 +47,43 @@ public class Main {
 
             // type
             else if (command.equals("type")) {
-                if (parts.length > 1) {
-                    String cmd = parts[1];
+    if (parts.length < 2) {
+        continue;
+    }
 
-                    if (cmd.equals("echo")
-                            || cmd.equals("exit")
-                            || cmd.equals("type")
-                            || cmd.equals("pwd")
-                            || cmd.equals("cd")) {
-                        System.out.println(cmd + " is a shell builtin");
-                    } else {
-                        System.out.println(cmd + ": not found");
-                    }
-                }
+    String cmd = parts[1];
+
+    // Shell builtins
+    if (cmd.equals("echo")
+            || cmd.equals("exit")
+            || cmd.equals("type")
+            || cmd.equals("pwd")
+            || cmd.equals("cd")) {
+        System.out.println(cmd + " is a shell builtin");
+    } else {
+        // Search PATH
+        String pathEnv = System.getenv("PATH");
+        String[] paths = pathEnv.split(File.pathSeparator);
+
+        File executable = null;
+
+        for (String dir : paths) {
+            File file = new File(dir, cmd);
+
+            if (file.exists() && file.isFile()) {
+                executable = file;
+                break;
             }
+        }
+
+        if (executable != null) {
+            System.out.println(
+                    cmd + " is " + executable.getAbsolutePath());
+        } else {
+            System.out.println(cmd + ": not found");
+        }
+    }
+}
 
             // pwd
             else if (command.equals("pwd")) {
