@@ -7,12 +7,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 public class Main {
 
-    // Job representation
     static class Job {
         int jobId;
-        long pid;                    // Process ID
+        long pid;
         Process process;
-        String command;              // Full command string for display
+        String command;        // Command without the trailing &
         boolean isBackground;
 
         Job(int jobId, Process process, String command, boolean isBackground) {
@@ -29,7 +28,7 @@ public class Main {
 
     public static void main(String[] args) {
         while (true) {
-            reapCompletedJobs();           // Reap before showing prompt
+            reapCompletedJobs();
 
             System.out.print("$ ");
             System.out.flush();
@@ -38,7 +37,7 @@ public class Main {
             try {
                 line = readLine();
             } catch (Exception e) {
-                break; // EOF
+                break;
             }
 
             if (line == null || line.trim().isEmpty()) {
@@ -56,7 +55,9 @@ public class Main {
 
             String cmd = tokens[0];
             String[] arguments = Arrays.copyOfRange(tokens, 1, tokens.length);
-            String fullCommand = String.join(" ", tokens) + (isBackground ? " &" : "");
+            
+            // Store clean command (without &)
+            String cleanCommand = String.join(" ", tokens);
 
             try {
                 switch (cmd) {
@@ -77,7 +78,7 @@ public class Main {
                         break;
 
                     default:
-                        executeCommand(cmd, arguments, fullCommand, isBackground);
+                        executeCommand(cmd, arguments, cleanCommand, isBackground);
                         break;
                 }
             } catch (Exception e) {
@@ -90,7 +91,8 @@ public class Main {
         if (System.console() != null) {
             return System.console().readLine();
         } else {
-            return new Scanner(System.in).nextLine();
+            java.util.Scanner sc = new java.util.Scanner(System.in);
+            return sc.hasNextLine() ? sc.nextLine() : null;
         }
     }
 
@@ -121,7 +123,7 @@ public class Main {
 
     private static Optional<String> findExecutableInPath(String cmd) {
         String pathEnv = System.getenv("PATH");
-        if (pathEnv == null) return Optional.empty();
+        if (pathEnv == null || pathEnv.isEmpty()) return Optional.empty();
 
         return Arrays.stream(pathEnv.split(":"))
                 .map(dir -> Paths.get(dir, cmd))
@@ -130,27 +132,26 @@ public class Main {
                 .findFirst();
     }
 
-    private static void executeCommand(String cmd, String[] args, String fullCommand, boolean isBackground) throws IOException {
-        Optional<String> execPath = findExecutableInPath(cmd);
-        if (execPath.isEmpty()) {
+    private static void executeCommand(String cmd, String[] args, String cleanCommand, boolean isBackground) throws IOException {
+        Optional<String> execPathOpt = findExecutableInPath(cmd);
+        if (execPathOpt.isEmpty()) {
             System.out.println(cmd + ": command not found");
             return;
         }
 
         ProcessBuilder pb = new ProcessBuilder();
         List<String> commandList = new ArrayList<>();
-        commandList.add(execPath.get());
+        commandList.add(execPathOpt.get());
         commandList.addAll(Arrays.asList(args));
         pb.command(commandList);
 
         Process process = pb.start();
 
         if (isBackground) {
-            Job job = new Job(nextJobId++, process, fullCommand, true);
+            Job job = new Job(nextJobId++, process, cleanCommand, true);
             jobs.add(job);
             System.out.println("[" + job.jobId + "] " + job.pid);
         } else {
-            // Foreground: wait for completion
             try {
                 process.waitFor();
             } catch (InterruptedException e) {
@@ -162,31 +163,30 @@ public class Main {
     private static void handleJobs() {
         reapCompletedJobs();
 
-        for (Job job : jobs) {
-            String status = isProcessDone(job.process) ? "Done" : "Running";
-            String displayCmd = job.command;
-            if (status.equals("Running")) {
-                displayCmd += " &";   // Only Running shows trailing &
+        for (Job job : new ArrayList<>(jobs)) {   // Copy to avoid modification issues
+            boolean done = isProcessDone(job.process);
+            String status = done ? "Done" : "Running";
+            String display = job.command;
+            if (!done) {
+                display += " &";
             }
-            System.out.println("[" + job.jobId + "]+  " + status + "                    " + displayCmd);
+            System.out.println("[" + job.jobId + "]+  " + status + "                    " + display);
         }
     }
 
     private static void reapCompletedJobs() {
-        Iterator<Job> iterator = jobs.iterator();
-        while (iterator.hasNext()) {
-            Job job = iterator.next();
+        Iterator<Job> it = jobs.iterator();
+        while (it.hasNext()) {
+            Job job = it.next();
             if (isProcessDone(job.process)) {
-                // For this stage: show Done only when 'jobs' is called
-                // But we remove it after showing once
-                iterator.remove();
+                it.remove();        // Remove after it has been shown as Done
             }
         }
     }
 
     private static boolean isProcessDone(Process p) {
         try {
-            p.exitValue();   // Throws IllegalThreadStateException if still running
+            p.exitValue();
             return true;
         } catch (IllegalThreadStateException e) {
             return false;
