@@ -123,7 +123,7 @@ public class Main {
             continue;
         }
 
-        // Backslash outside quotes
+        // Backslash ONLY outside quotes
         if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
             escaping = true;
             continue;
@@ -141,7 +141,7 @@ public class Main {
             continue;
         }
 
-        // Token separator
+        // Whitespace separates tokens only outside quotes
         if (Character.isWhitespace(c)
                 && !inSingleQuotes
                 && !inDoubleQuotes) {
@@ -153,10 +153,10 @@ public class Main {
             continue;
         }
 
+        // Everything else is literal
         current.append(c);
     }
 
-    // Trailing backslash
     if (escaping) {
         current.append('\\');
     }
