@@ -1,9 +1,7 @@
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.io.File;
+import java.io.*;
+import java.util.*;
 
 public class Main {
-
     private static File currentDirectory =
             new File(System.getProperty("user.dir"));
 
@@ -37,7 +35,7 @@ public class Main {
 
             // echo
             else if (command.equals("echo")) {
-                if (parts.length > 1) {
+                if (input.length() > 5) {
                     System.out.println(input.substring(5));
                 } else {
                     System.out.println();
@@ -61,10 +59,10 @@ public class Main {
                     newDir =
                             new File(System.getenv("HOME"));
                 } else {
-                    File file = new File(path);
+                    File f = new File(path);
 
-                    if (file.isAbsolute()) {
-                        newDir = file;
+                    if (f.isAbsolute()) {
+                        newDir = f;
                     } else {
                         newDir =
                                 new File(currentDirectory,
@@ -107,8 +105,7 @@ public class Main {
                     if (executable != null) {
                         System.out.println(
                                 cmd + " is "
-                                        + executable
-                                        .getAbsolutePath());
+                                        + executable.getAbsolutePath());
                     } else {
                         System.out.println(
                                 cmd + ": not found");
@@ -126,14 +123,25 @@ public class Main {
                             command
                                     + ": command not found");
                 } else {
+                    List<String> cmd =
+                            new ArrayList<>();
+                    cmd.add(
+                            executable.getAbsolutePath());
+
+                    for (int i = 1;
+                         i < parts.length;
+                         i++) {
+                        cmd.add(parts[i]);
+                    }
+
                     ProcessBuilder pb =
-                            new ProcessBuilder(parts);
+                            new ProcessBuilder(cmd);
 
                     pb.directory(currentDirectory);
                     pb.inheritIO();
 
-                    Process process = pb.start();
-                    process.waitFor();
+                    Process p = pb.start();
+                    p.waitFor();
                 }
             }
         }
@@ -142,23 +150,26 @@ public class Main {
     private static File findExecutable(
             String command) {
 
-        String pathEnv = System.getenv("PATH");
+        String path = System.getenv("PATH");
 
-        if (pathEnv == null
-                || pathEnv.isEmpty()) {
+        if (path == null
+                || path.isEmpty()) {
             return null;
         }
 
         String[] dirs =
-                pathEnv.split(File.pathSeparator);
+                path.split(File.pathSeparator);
 
+        // DO NOT SORT OR REVERSE.
+        // First match in PATH wins.
         for (String dir : dirs) {
             File file =
                     new File(dir, command);
 
             if (file.exists()
-                    && file.isFile()) {
-                return file; // FIRST match wins
+                    && file.isFile()
+                    && file.canExecute()) {
+                return file;
             }
         }
 
