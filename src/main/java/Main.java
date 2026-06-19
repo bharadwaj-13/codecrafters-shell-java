@@ -27,7 +27,7 @@ public class Main {
                 continue;
             }
 
-            // Single command handling (unchanged)
+            // Single command
             List<String> tokens = parseArgs(input);
             if (tokens.isEmpty()) continue;
 
@@ -111,7 +111,6 @@ public class Main {
     private static void executePipeline(String input) throws Exception {
         String[] parts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
-        Process previous = null;
 
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i].trim();
@@ -124,20 +123,18 @@ public class Main {
             Set<String> builtins = Set.of("echo", "type", "pwd", "cd", "jobs");
 
             if (builtins.contains(cmdName)) {
-                // Handle builtin in pipeline (capture output to pipe)
                 String output = executeBuiltinInPipeline(cmdName, cmdArgs);
                 if (i == parts.length - 1) {
-                    System.out.print(output);  // Last command → print to stdout
+                    System.out.print(output);
                 } else {
-                    // Feed output to next process
+                    // Feed to next command via cat
                     ProcessBuilder pb = new ProcessBuilder("cat");
                     pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
                     Process catProc = pb.start();
-                    try (PrintStream ps = new PrintStream(catProc.getOutputStream())) {
-                        ps.print(output);
+                    try (PrintWriter pw = new PrintWriter(catProc.getOutputStream(), true)) {
+                        pw.print(output);
                     }
                     processes.add(catProc);
-                    previous = catProc;
                 }
                 continue;
             }
@@ -157,24 +154,28 @@ public class Main {
             pb.directory(currentDir.toFile());
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-            if (previous != null) {
-                pb.redirectInput(previous.getInputStream());
-            }
-            if (i < parts.length - 1) {
-                pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-            } else {
+            if (i == parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            } else {
+                pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
             }
 
             Process proc = pb.start();
             processes.add(proc);
-            if (previous != null) {
-                previous.getOutputStream().close();
-            }
-            previous = proc;
         }
 
-        // Wait for all processes
+        // Pipe data between processes
+        for (int i = 0; i < processes.size() - 1; i++) {
+            Process src = processes.get(i);
+            Process dest = processes.get(i + 1);
+            new Thread(() -> {
+                try {
+                    src.getInputStream().transferTo(dest.getOutputStream());
+                } catch (IOException ignored) {}
+            }).start();
+        }
+
+        // Wait for completion
         for (Process p : processes) {
             if (p != null) p.waitFor();
         }
@@ -191,12 +192,11 @@ public class Main {
                     return arg + " is a shell builtin\n";
                 } else {
                     String path = findInPath(arg);
-                    return path != null ? arg + " is " + path + "\n" : arg + ": not found\n";
+                    return (path != null ? arg + " is " + path : arg + ": not found") + "\n";
                 }
             } else if (cmd.equals("pwd")) {
-                return currentDir.toString() + "\n";
+                return currentDir + "\n";
             }
-            // Add more builtins as needed
             return "";
         } catch (Exception e) {
             return "";
@@ -222,14 +222,14 @@ public class Main {
 
         if (outputFile != null) {
             pb.redirectOutput(outputAppend ? ProcessBuilder.Redirect.appendTo(new File(outputFile))
-                                           : ProcessBuilder.Redirect.to(new File(outputFile)));
+                    : ProcessBuilder.Redirect.to(new File(outputFile)));
         } else {
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
 
         if (errorFile != null) {
             pb.redirectError(errorAppend ? ProcessBuilder.Redirect.appendTo(new File(errorFile))
-                                         : ProcessBuilder.Redirect.to(new File(errorFile)));
+                    : ProcessBuilder.Redirect.to(new File(errorFile)));
         } else {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
@@ -246,7 +246,7 @@ public class Main {
         }
     }
 
-    // === Your helper methods (unchanged) ===
+    // ==================== HELPERS ====================
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
@@ -281,11 +281,9 @@ public class Main {
             } else if (inDoubleQuote) {
                 if (c == '"') inDoubleQuote = false;
                 else if (c == '\\' && i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
-                    if (next == '"' || next == '\\') {
-                        current.append(next);
-                        i++;
-                    } else current.append(c);
+                    char next = input.charAt(++i);
+                    if (next == '"' || next == '\\') current.append(next);
+                    else current.append(c);
                 } else current.append(c);
             } else {
                 if (c == '\\' && i + 1 < input.length()) {
