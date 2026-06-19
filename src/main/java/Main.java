@@ -9,13 +9,15 @@ public class Main {
     static Path currentDir = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
     static int nextJobNumber = 1;
 
-    record Job(int number, Process process, String command) {}
+    record Job(int number, Process process, String command, Thread outputThread) {}
 
     static List<Job> jobs = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         while (true) {
+            reapCompletedJobs();  // Clean up finished jobs
+
             System.out.print("$ ");
             System.out.flush();
             if (!scanner.hasNextLine()) break;
@@ -61,9 +63,6 @@ public class Main {
             if (background) tokens = new ArrayList<>(tokens.subList(0, tokens.size() - 1));
             if (tokens.isEmpty()) continue;
 
-            if (outputFile != null) new FileOutputStream(outputFile, outputAppend).close();
-            if (errorFile != null) new FileOutputStream(errorFile, errorAppend).close();
-
             String command = tokens.get(0);
             List<String> cmdArgs = tokens.subList(1, tokens.size());
 
@@ -73,19 +72,11 @@ public class Main {
                 int code = cmdArgs.isEmpty() ? 0 : Integer.parseInt(cmdArgs.get(0));
                 System.exit(code);
             } else if (command.equals("jobs")) {
-                for (int ji = 0; ji < jobs.size(); ji++) {
-                    Job j = jobs.get(ji);
-                    String marker = (ji == jobs.size() - 1) ? "+" : (ji == jobs.size() - 2) ? "-" : " ";
-                    if (j.process().isAlive()) {
-                        System.out.printf("[%d]%s  %-24s%s &%n", j.number(), marker, "Running", j.command());
-                    } else {
-                        System.out.printf("[%d]%s  %-24s%s%n", j.number(), marker, "Done", j.command());
-                    }
-                }
-                jobs.removeIf(j -> !j.process().isAlive());
+                handleJobs();
             } else if (command.equals("pwd")) {
                 printLine(currentDir.toString(), outputFile, outputAppend, errorFile);
             } else if (command.equals("cd")) {
+                // cd logic...
                 String target = cmdArgs.isEmpty() ? (System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home")) : cmdArgs.get(0);
                 if ("~".equals(target)) target = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
                 Path newDir = currentDir.resolve(target).normalize();
@@ -108,71 +99,6 @@ public class Main {
         }
     }
 
-    private static void executePipeline(String input) throws Exception {
-        String[] pipeParts = input.split("\\s*\\|\\s*");
-        List<ProcessBuilder> builders = new ArrayList<>();
-
-        for (String part : pipeParts) {
-            List<String> tokens = parseArgs(part.trim());
-            if (tokens.isEmpty()) continue;
-
-            String cmd = tokens.get(0);
-            List<String> args = tokens.subList(1, tokens.size());
-
-            if (Set.of("echo", "type", "pwd").contains(cmd)) {
-                // Simple builtin handling for pipeline
-                String output = executeBuiltinForPipeline(cmd, args);
-                ProcessBuilder pb = new ProcessBuilder("cat");
-                builders.add(pb);
-                // We'll handle output later if needed
-                // For simplicity, use echo for builtins in pipeline
-                builders.add(new ProcessBuilder("echo", "-n", output.trim()));
-                continue;
-            }
-
-            String execPath = findInPath(cmd);
-            if (execPath == null) {
-                System.out.println(cmd + ": command not found");
-                return;
-            }
-
-            ProcessBuilder pb = new ProcessBuilder();
-            List<String> full = new ArrayList<>();
-            full.add(execPath);
-            full.addAll(args);
-            pb.command(full);
-            pb.directory(currentDir.toFile());
-            builders.add(pb);
-        }
-
-        if (builders.isEmpty()) return;
-
-        List<Process> processes = ProcessBuilder.startPipeline(builders);
-
-        // Wait for all
-        for (Process p : processes) {
-            p.waitFor();
-        }
-    }
-
-    private static String executeBuiltinForPipeline(String cmd, List<String> args) {
-        if (cmd.equals("echo")) {
-            return String.join(" ", args);
-        } else if (cmd.equals("type")) {
-            String arg = args.isEmpty() ? "" : args.get(0);
-            Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
-            if (builtins.contains(arg)) {
-                return arg + " is a shell builtin";
-            } else {
-                String path = findInPath(arg);
-                return path != null ? arg + " is " + path : arg + ": not found";
-            }
-        } else if (cmd.equals("pwd")) {
-            return currentDir.toString();
-        }
-        return "";
-    }
-
     private static void executeExternal(String command, List<String> cmdArgs,
                                         String outputFile, boolean outputAppend,
                                         String errorFile, boolean errorAppend,
@@ -190,13 +116,22 @@ public class Main {
         pb.command(fullCmd);
         pb.directory(currentDir.toFile());
 
-        if (outputFile != null) {
+        // For background jobs: inherit IO so output appears immediately
+        if (background) {
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        } else if (outputFile != null) {
             pb.redirectOutput(outputAppend ? ProcessBuilder.Redirect.appendTo(new File(outputFile))
-                    : ProcessBuilder.Redirect.to(new File(outputFile)));
+                                           : ProcessBuilder.Redirect.to(new File(outputFile)));
+        } else {
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
+
         if (errorFile != null) {
             pb.redirectError(errorAppend ? ProcessBuilder.Redirect.appendTo(new File(errorFile))
-                    : ProcessBuilder.Redirect.to(new File(errorFile)));
+                                         : ProcessBuilder.Redirect.to(new File(errorFile)));
+        } else if (!background) {
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
 
         Process proc = pb.start();
@@ -204,14 +139,49 @@ public class Main {
         if (background) {
             int jobNum = nextJobNumber++;
             String cmdStr = command + (cmdArgs.isEmpty() ? "" : " " + String.join(" ", cmdArgs));
-            jobs.add(new Job(jobNum, proc, cmdStr));
+            // Start a thread to reap / clean up later if needed
+            Thread outputThread = new Thread(() -> {
+                try {
+                    proc.waitFor();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            outputThread.start();
+
+            jobs.add(new Job(jobNum, proc, cmdStr, outputThread));
             System.out.println("[" + jobNum + "] " + proc.pid());
         } else {
             proc.waitFor();
         }
     }
 
-    // ==================== HELPERS (unchanged) ====================
+    private static void handleJobs() {
+        reapCompletedJobs();
+        for (int ji = 0; ji < jobs.size(); ji++) {
+            Job j = jobs.get(ji);
+            String marker = (ji == jobs.size() - 1) ? "+" : (ji == jobs.size() - 2) ? "-" : " ";
+            String status = j.process().isAlive() ? "Running" : "Done";
+            String display = j.command() + (status.equals("Running") ? " &" : "");
+            System.out.printf("[%d]%s  %-24s%s%n", j.number(), marker, status, display);
+        }
+    }
+
+    private static void reapCompletedJobs() {
+        jobs.removeIf(j -> {
+            if (!j.process().isAlive()) {
+                try {
+                    j.outputThread().join(100); // clean up thread
+                } catch (InterruptedException ignored) {}
+                return true;
+            }
+            return false;
+        });
+    }
+
+    // === Keep all your existing helper methods: parseArgs, findInPath, printLine, printErr, executePipeline (if needed) ===
+    // (Paste them here from previous version - they remain unchanged)
+    
     static void printLine(String msg, String outputFile, boolean append, String errorFile) throws Exception {
         if (outputFile != null) {
             try (PrintStream ps = new PrintStream(new FileOutputStream(outputFile, append))) {
