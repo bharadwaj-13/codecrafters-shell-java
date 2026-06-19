@@ -27,7 +27,7 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
-            reapCompletedJobs();  // Automatic reaping before every prompt
+            reapCompletedJobs();   // Auto-reap before prompt
 
             System.out.print("$ ");
             System.out.flush();
@@ -136,44 +136,39 @@ public class Main {
     }
 
     private static void reapCompletedJobs() {
-        List<Job> doneJobs = new ArrayList<>();
+        List<Job> done = new ArrayList<>();
         for (Job job : bgJobs) {
             if (job.status.equals("Running") && !job.process.isAlive()) {
                 job.status = "Done";
-                doneJobs.add(job);
+                done.add(job);
             }
         }
 
-        // Display Done jobs
-        for (Job job : doneJobs) {
-            int index = bgJobs.indexOf(job);
-            char marker = ' ';
-            if (index == bgJobs.size() - 1) marker = '+';
-            else if (index == bgJobs.size() - 2) marker = '-';
-
+        // Show Done jobs
+        for (Job job : done) {
+            int idx = bgJobs.indexOf(job);
+            char marker = (idx == bgJobs.size() - 1) ? '+' : (idx == bgJobs.size() - 2) ? '-' : ' ';
             System.out.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
         }
 
-        // Remove them
-        bgJobs.removeIf(job -> job.status.equals("Done"));
+        bgJobs.removeIf(j -> j.status.equals("Done"));
     }
 
     private static void handleJobs(PrintStream outStream) {
-        reapCompletedJobs();  // Also reap before showing jobs
+        reapCompletedJobs(); // Reap first
 
         int total = bgJobs.size();
         for (int i = 0; i < total; i++) {
             Job job = bgJobs.get(i);
             char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
 
-            if (job.status.equals("Done")) {
-                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
-            } else {
-                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
-            }
+            String statusStr = job.status.equals("Done") ? "Done" : "Running";
+            String suffix = job.status.equals("Running") ? " &" : "";
+
+            outStream.printf("[%d]%c  %-24s%s%s%n", job.id, marker, statusStr, job.command, suffix);
         }
 
-        bgJobs.removeIf(job -> job.status.equals("Done"));
+        bgJobs.removeIf(j -> j.status.equals("Done"));
     }
 
     private static void handleCd(String path, PrintStream errStream) {
@@ -187,7 +182,6 @@ public class Main {
         } else {
             target = Path.of(System.getProperty("user.dir")).resolve(path);
         }
-
         target = target.normalize();
 
         if (Files.isDirectory(target)) {
@@ -197,8 +191,9 @@ public class Main {
         }
     }
 
-    // ==================== Pipeline & Other Methods (unchanged) ====================
+    // ==================== Pipeline, parseArgs, etc. (keep as before) ====================
     private static void executePipeline(String input) throws Exception {
+        // Same as previous version
         String[] pipeParts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
 
