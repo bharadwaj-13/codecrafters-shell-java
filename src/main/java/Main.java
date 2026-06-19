@@ -111,41 +111,67 @@ public class Main {
 
     boolean inSingleQuotes = false;
     boolean inDoubleQuotes = false;
-    boolean escaping = false;
 
     for (int i = 0; i < input.length(); i++) {
         char c = input.charAt(i);
 
-        // Previous char was '\' outside quotes
-        if (escaping) {
-            current.append(c);
-            escaping = false;
+        // Backslashes inside single quotes are literal
+        if (inSingleQuotes) {
+            if (c == '\'') {
+                inSingleQuotes = false;
+            } else {
+                current.append(c);
+            }
             continue;
         }
 
-        // Backslash escapes ONLY outside quotes
-        if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-            escaping = true;
+        // Inside double quotes
+        if (inDoubleQuotes) {
+            if (c == '\\') {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+
+                    // Only these are escaped in double quotes
+                    if (next == '\\'
+                            || next == '"'
+                            || next == '$'
+                            || next == '`') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        current.append('\\');
+                    }
+                } else {
+                    current.append('\\');
+                }
+            } else if (c == '"') {
+                inDoubleQuotes = false;
+            } else {
+                current.append(c);
+            }
             continue;
         }
 
-        // Toggle single quotes
-        if (c == '\'' && !inDoubleQuotes) {
-            inSingleQuotes = !inSingleQuotes;
+        // Outside quotes
+        if (c == '\\') {
+            if (i + 1 < input.length()) {
+                current.append(input.charAt(i + 1));
+                i++;
+            }
             continue;
         }
 
-        // Toggle double quotes
-        if (c == '"' && !inSingleQuotes) {
-            inDoubleQuotes = !inDoubleQuotes;
+        if (c == '\'') {
+            inSingleQuotes = true;
             continue;
         }
 
-        // Whitespace separates arguments only outside quotes
-        if (Character.isWhitespace(c)
-                && !inSingleQuotes
-                && !inDoubleQuotes) {
+        if (c == '"') {
+            inDoubleQuotes = true;
+            continue;
+        }
 
+        if (Character.isWhitespace(c)) {
             if (current.length() > 0) {
                 tokens.add(current.toString());
                 current.setLength(0);
@@ -153,13 +179,7 @@ public class Main {
             continue;
         }
 
-        // Everything else is literal
         current.append(c);
-    }
-
-    // Trailing backslash
-    if (escaping) {
-        current.append('\\');
     }
 
     if (current.length() > 0) {
