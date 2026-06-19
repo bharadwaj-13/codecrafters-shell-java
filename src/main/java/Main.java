@@ -133,6 +133,49 @@ public class Main {
         }
     }
 
+    private static void handleCd(String path, PrintStream errStream) {
+        if (path.isEmpty() || path.equals("~")) {
+            path = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
+        }
+
+        Path target;
+        if (path.startsWith("/")) {
+            target = Path.of(path);
+        } else {
+            target = Path.of(System.getProperty("user.dir")).resolve(path);
+        }
+
+        target = target.normalize();
+
+        if (Files.isDirectory(target)) {
+            System.setProperty("user.dir", target.toString());
+        } else {
+            errStream.println("cd: " + path + ": No such file or directory");
+        }
+    }
+
+    private static void handleJobs(PrintStream outStream) {
+        for (Job job : bgJobs) {
+            if (job.status.equals("Running") && !job.process.isAlive()) {
+                job.status = "Done";
+            }
+        }
+
+        int total = bgJobs.size();
+        for (int i = 0; i < total; i++) {
+            Job job = bgJobs.get(i);
+            char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
+
+            if (job.status.equals("Done")) {
+                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
+            } else {
+                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
+            }
+        }
+
+        bgJobs.removeIf(job -> job.status.equals("Done"));
+    }
+
     private static void executePipeline(String input) throws Exception {
         String[] pipeParts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
@@ -183,7 +226,6 @@ public class Main {
             processes.add(proc);
         }
 
-        // Pipe data
         for (int i = 0; i < processes.size() - 1; i++) {
             Process from = processes.get(i);
             Process to = processes.get(i + 1);
@@ -208,47 +250,17 @@ public class Main {
     }
 
     private static String executeBuiltinInPipeline(String cmd, List<String> args) {
-        if (cmd.equals("echo")) {
-            return String.join(" ", args) + "\n";
-        }
-        if (cmd.equals("pwd")) {
-            return System.getProperty("user.dir") + "\n";
-        }
+        if (cmd.equals("echo")) return String.join(" ", args) + "\n";
+        if (cmd.equals("pwd")) return System.getProperty("user.dir") + "\n";
         if (cmd.equals("type")) {
             String arg = args.isEmpty() ? "" : args.get(0);
-            if (BUILTINS.contains(arg)) {
-                return arg + " is a shell builtin\n";
-            }
+            if (BUILTINS.contains(arg)) return arg + " is a shell builtin\n";
             String found = findInPath(arg);
             return (found != null ? arg + " is " + found : arg + ": not found") + "\n";
         }
         return "";
     }
 
-    private static void handleJobs(PrintStream outStream) {
-        // Update status
-        for (Job job : bgJobs) {
-            if (job.status.equals("Running") && !job.process.isAlive()) {
-                job.status = "Done";
-            }
-        }
-
-        int total = bgJobs.size();
-        for (int i = 0; i < total; i++) {
-            Job job = bgJobs.get(i);
-            char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
-
-            if (job.status.equals("Done")) {
-                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
-            } else {
-                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
-            }
-        }
-
-        bgJobs.removeIf(job -> job.status.equals("Done"));
-    }
-
-    // ==================== Rest of your original methods ====================
     private static List<String> parseArgs(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -306,14 +318,6 @@ public class Main {
         }
         String found = findInPath(cmd);
         outStream.println(found != null ? cmd + " is " + found : cmd + ": not found");
-    }
-
-    private static void handleCd(String path, PrintStream errStream) {
-        if (path.isEmpty() || path.equals("~")) path = System.getenv("HOME");
-        File dir = new File(path).getAbsoluteFile();
-        if (dir.exists() && dir.isDirectory())
-            System.setProperty("user.dir", dir.getAbsolutePath());
-        else errStream.println("cd: " + path + ": No such file or directory");
     }
 
     private static void runExternal(
