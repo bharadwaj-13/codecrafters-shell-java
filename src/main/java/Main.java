@@ -116,32 +116,32 @@ public class Main {
     for (int i = 0; i < input.length(); i++) {
         char c = input.charAt(i);
 
-        // Previous character was '\' outside quotes
+        // Previous char was '\' outside quotes
         if (escaping) {
             current.append(c);
             escaping = false;
             continue;
         }
 
-        // Backslash ONLY outside quotes
+        // Backslash escapes ONLY outside quotes
         if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
             escaping = true;
             continue;
         }
 
-        // Single quotes
+        // Toggle single quotes
         if (c == '\'' && !inDoubleQuotes) {
             inSingleQuotes = !inSingleQuotes;
             continue;
         }
 
-        // Double quotes
+        // Toggle double quotes
         if (c == '"' && !inSingleQuotes) {
             inDoubleQuotes = !inDoubleQuotes;
             continue;
         }
 
-        // Whitespace separates tokens only outside quotes
+        // Whitespace separates arguments only outside quotes
         if (Character.isWhitespace(c)
                 && !inSingleQuotes
                 && !inDoubleQuotes) {
@@ -157,6 +157,7 @@ public class Main {
         current.append(c);
     }
 
+    // Trailing backslash
     if (escaping) {
         current.append('\\');
     }
