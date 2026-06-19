@@ -34,6 +34,11 @@ public class Main {
             String input = scanner.nextLine();
             if (input.trim().isEmpty()) continue;
 
+            if (input.contains("|")) {
+                executePipeline(input);
+                continue;
+            }
+
             List<String> parts = parseArgs(input);
             if (parts.isEmpty()) continue;
 
@@ -116,41 +121,10 @@ public class Main {
                     handleCd(cmdArgs.size() > 1 ? cmdArgs.get(1) : "", errStream);
                     break;
                 case "jobs":
-                    for (Job job : bgJobs) {
-                        if (job.status.equals("Running") && !job.process.isAlive()) {
-                            job.status = "Done";
-                        }
-                    }
-
-                    int totalJobs = bgJobs.size();
-                    for (int i = 0; i < totalJobs; i++) {
-                        Job job = bgJobs.get(i);
-                        char marker = ' ';
-                        if (i == totalJobs - 1) {
-                            marker = '+';
-                        } else if (i == totalJobs - 2) {
-                            marker = '-';
-                        }
-
-                        if (job.status.equals("Done")) {
-                            outStream.printf(
-                                    "[%d]%c  %-24s%s%n", job.id, marker, job.status, job.command);
-                        } else {
-                            outStream.printf(
-                                    "[%d]%c  %-24s%s &%n", job.id, marker, job.status, job.command);
-                        }
-                    }
-
-                    bgJobs.removeIf(job -> job.status.equals("Done"));
+                    handleJobs(outStream);
                     break;
                 default:
-                    runExternal(
-                            cmdArgs,
-                            stdoutFile,
-                            appendStdout,
-                            stderrFile,
-                            appendStderr,
-                            isBackground);
+                    runExternal(cmdArgs, stdoutFile, appendStdout, stderrFile, appendStderr, isBackground);
                     break;
             }
 
@@ -159,6 +133,122 @@ public class Main {
         }
     }
 
+    private static void executePipeline(String input) throws Exception {
+        String[] pipeParts = input.split("\\s*\\|\\s*");
+        List<Process> processes = new ArrayList<>();
+
+        for (int i = 0; i < pipeParts.length; i++) {
+            List<String> tokens = parseArgs(pipeParts[i].trim());
+            if (tokens.isEmpty()) continue;
+
+            String cmdName = tokens.get(0);
+            List<String> cmdArgs = tokens.subList(1, tokens.size());
+
+            if (BUILTINS.contains(cmdName)) {
+                String output = executeBuiltinInPipeline(cmdName, cmdArgs);
+                if (i == pipeParts.length - 1) {
+                    System.out.print(output);
+                } else {
+                    ProcessBuilder pb = new ProcessBuilder("cat");
+                    Process catProc = pb.start();
+                    try (PrintWriter pw = new PrintWriter(catProc.getOutputStream(), true)) {
+                        pw.print(output);
+                    }
+                    processes.add(catProc);
+                }
+                continue;
+            }
+
+            String execPath = findInPath(cmdName);
+            if (execPath == null) {
+                System.out.println(cmdName + ": command not found");
+                return;
+            }
+
+            ProcessBuilder pb = new ProcessBuilder();
+            List<String> fullCmd = new ArrayList<>();
+            fullCmd.add(execPath);
+            fullCmd.addAll(cmdArgs);
+            pb.command(fullCmd);
+            pb.directory(new File(System.getProperty("user.dir")));
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+            if (i < pipeParts.length - 1) {
+                pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+            } else {
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            Process proc = pb.start();
+            processes.add(proc);
+        }
+
+        // Pipe data
+        for (int i = 0; i < processes.size() - 1; i++) {
+            Process from = processes.get(i);
+            Process to = processes.get(i + 1);
+            new Thread(() -> {
+                try {
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = from.getInputStream().read(buf)) > 0) {
+                        to.getOutputStream().write(buf, 0, len);
+                        to.getOutputStream().flush();
+                    }
+                    to.getOutputStream().close();
+                } catch (IOException ignored) {}
+            }).start();
+        }
+
+        for (Process p : processes) {
+            try {
+                p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static String executeBuiltinInPipeline(String cmd, List<String> args) {
+        if (cmd.equals("echo")) {
+            return String.join(" ", args) + "\n";
+        }
+        if (cmd.equals("pwd")) {
+            return System.getProperty("user.dir") + "\n";
+        }
+        if (cmd.equals("type")) {
+            String arg = args.isEmpty() ? "" : args.get(0);
+            if (BUILTINS.contains(arg)) {
+                return arg + " is a shell builtin\n";
+            }
+            String found = findInPath(arg);
+            return (found != null ? arg + " is " + found : arg + ": not found") + "\n";
+        }
+        return "";
+    }
+
+    private static void handleJobs(PrintStream outStream) {
+        // Update status
+        for (Job job : bgJobs) {
+            if (job.status.equals("Running") && !job.process.isAlive()) {
+                job.status = "Done";
+            }
+        }
+
+        int total = bgJobs.size();
+        for (int i = 0; i < total; i++) {
+            Job job = bgJobs.get(i);
+            char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
+
+            if (job.status.equals("Done")) {
+                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
+            } else {
+                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
+            }
+        }
+
+        bgJobs.removeIf(job -> job.status.equals("Done"));
+    }
+
+    // ==================== Rest of your original methods ====================
     private static List<String> parseArgs(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -174,9 +264,8 @@ public class Main {
                 hasToken = true;
                 escaped = false;
             } else if (inDoubleQuote) {
-                if (c == '\\'
-                        && i + 1 < input.length()
-                        && (input.charAt(i + 1) == '"' || input.charAt(i + 1) == '\\')) {
+                if (c == '\\' && i + 1 < input.length() && 
+                    (input.charAt(i + 1) == '"' || input.charAt(i + 1) == '\\')) {
                     current.append(input.charAt(++i));
                 } else if (c == '"') {
                     inDoubleQuote = false;
@@ -240,34 +329,21 @@ public class Main {
             System.out.println(parts.get(0) + ": command not found");
             return;
         }
-        List<String> cmd =
-                new ArrayList<>(
-                        Arrays.asList(
-                                "/bin/bash",
-                                "-c",
-                                "exec -a \"$1\" \"$2\" \"${@:3}\"",
-                                "_",
-                                parts.get(0),
-                                execPath));
+        List<String> cmd = new ArrayList<>(Arrays.asList("/bin/bash", "-c", 
+                "exec -a \"$1\" \"$2\" \"${@:3}\"", "_", parts.get(0), execPath));
         for (int i = 1; i < parts.size(); i++) cmd.add(parts.get(i));
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         if (stdoutFile != null) {
             File f = new File(stdoutFile);
             if (f.getParentFile() != null) f.getParentFile().mkdirs();
-            pb.redirectOutput(
-                    appendStdout
-                            ? ProcessBuilder.Redirect.appendTo(f)
-                            : ProcessBuilder.Redirect.to(f));
+            pb.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(f) : ProcessBuilder.Redirect.to(f));
         } else pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
 
         if (stderrFile != null) {
             File f = new File(stderrFile);
             if (f.getParentFile() != null) f.getParentFile().mkdirs();
-            pb.redirectError(
-                    appendStderr
-                            ? ProcessBuilder.Redirect.appendTo(f)
-                            : ProcessBuilder.Redirect.to(f));
+            pb.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(f) : ProcessBuilder.Redirect.to(f));
         } else pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
         Process process = pb.start();
