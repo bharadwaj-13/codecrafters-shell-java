@@ -101,8 +101,31 @@ public class Main {
 
             // unknown command
             else {
-                System.out.println(command + ": command not found");
-            }
+    String pathEnv = System.getenv("PATH");
+    String[] paths = pathEnv.split(File.pathSeparator);
+
+    File executable = null;
+
+    for (String dir : paths) {
+        File file = new File(dir, command);
+
+        if (file.exists() && file.isFile()) {
+            executable = file;
+            break;
+        }
+    }
+
+    if (executable == null) {
+        System.out.println(command + ": command not found");
+    } else {
+        ProcessBuilder pb = new ProcessBuilder(parts);
+        pb.directory(currentDirectory);
+        pb.inheritIO();
+
+        Process process = pb.start();
+        process.waitFor();
+    }
+}
         }
     }
 }
