@@ -16,19 +16,16 @@ public class Main {
             System.out.print("$ ");
             System.out.flush();
             String input = scanner.nextLine().trim();
-            if (input.isEmpty()) {
-                continue;
-            }
+            if (input.isEmpty()) continue;
 
             if (input.contains("|")) {
                 executePipeline(input);
                 continue;
             }
 
+            // ... (your existing single command code remains the same)
             List<String> tokens = tokenize(input);
-            if (tokens.isEmpty()) {
-                continue;
-            }
+            if (tokens.isEmpty()) continue;
 
             boolean isBackground = false;
             if (tokens.get(tokens.size() - 1).equals("&")) {
@@ -122,7 +119,6 @@ public class Main {
             String cmdName = tokens.get(0);
             List<String> cmdArgs = tokens.subList(1, tokens.size());
 
-            // Builtins in pipeline (simple support)
             if (Set.of("echo", "type", "pwd").contains(cmdName)) {
                 String output = executeBuiltinInPipe(cmdName, cmdArgs);
                 if (i == parts.length - 1) {
@@ -152,41 +148,46 @@ public class Main {
             pb.directory(cwd.toFile());
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-            if (i == parts.length - 1) {
-                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-            } else {
+            if (i < parts.length - 1) {
                 pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+            } else {
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
 
             Process proc = pb.start();
             processes.add(proc);
         }
 
-        // Connect pipes
+        // Pipe data from one process to the next
         for (int i = 0; i < processes.size() - 1; i++) {
             Process src = processes.get(i);
             Process dest = processes.get(i + 1);
+
             new Thread(() -> {
-                try {
-                    src.getInputStream().transferTo(dest.getOutputStream());
-                    dest.getOutputStream().close();
+                try (InputStream is = src.getInputStream();
+                     OutputStream os = dest.getOutputStream()) {
+                    is.transferTo(os);
+                    os.close();
                 } catch (IOException ignored) {}
             }).start();
         }
 
+        // For cases like tail -f | head, we don't wait forever
+        // We wait a reasonable time or just let head finish
         for (Process p : processes) {
-            p.waitFor();
+            try {
+                p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {}
         }
     }
 
     private static String executeBuiltinInPipe(String cmd, List<String> args) {
-        if (cmd.equals("echo")) {
-            return String.join(" ", args) + "\n";
-        } else if (cmd.equals("pwd")) {
-            return cwd.toString() + "\n";
-        } else if (cmd.equals("type")) {
+        if (cmd.equals("echo")) return String.join(" ", args) + "\n";
+        if (cmd.equals("pwd")) return cwd.toString() + "\n";
+        if (cmd.equals("type")) {
             String arg = args.isEmpty() ? "" : args.get(0);
-            if (Set.of("exit", "echo", "type", "pwd", "cd", "jobs").contains(arg)) {
+            Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs");
+            if (builtins.contains(arg)) {
                 return arg + " is a shell builtin\n";
             } else {
                 String path = findInPath(arg);
@@ -196,8 +197,7 @@ public class Main {
         return "";
     }
 
-    // ==================== Existing Methods (unchanged) ====================
-
+    // ==================== Your original methods (keep them as-is) ====================
     static int allocateJobId() {
         for (int i = 1; i < nextJobId; i++) {
             if (!jobs.containsKey(i)) return i;
@@ -255,9 +255,7 @@ public class Main {
             char c = input.charAt(i);
             if (c == '\'') {
                 i++;
-                while (i < input.length() && input.charAt(i) != '\'') {
-                    cur.append(input.charAt(i++));
-                }
+                while (i < input.length() && input.charAt(i) != '\'') cur.append(input.charAt(i++));
                 i++;
             } else if (c == '"') {
                 i++;
@@ -268,9 +266,7 @@ public class Main {
                             cur.append(next);
                             i += 2;
                         } else {
-                            cur.append('\\');
-                            cur.append(next);
-                            i += 2;
+                            cur.append('\\'); cur.append(next); i += 2;
                         }
                     } else {
                         cur.append(input.charAt(i++));
@@ -281,9 +277,7 @@ public class Main {
                 if (i + 1 < input.length()) {
                     cur.append(input.charAt(i + 1));
                     i += 2;
-                } else {
-                    i++;
-                }
+                } else i++;
             } else if (c == ' ' || c == '\t') {
                 if (cur.length() > 0) {
                     tokens.add(cur.toString());
@@ -295,9 +289,7 @@ public class Main {
                 i++;
             }
         }
-        if (cur.length() > 0) {
-            tokens.add(cur.toString());
-        }
+        if (cur.length() > 0) tokens.add(cur.toString());
         return tokens;
     }
 
@@ -323,11 +315,8 @@ public class Main {
             System.out.println(cmd + " is a shell builtin");
         } else {
             String path = findInPath(cmd);
-            if (path != null) {
-                System.out.println(cmd + " is " + path);
-            } else {
-                System.out.println(cmd + ": not found");
-            }
+            if (path != null) System.out.println(cmd + " is " + path);
+            else System.out.println(cmd + ": not found");
         }
     }
 
@@ -336,9 +325,7 @@ public class Main {
         if (pathEnv == null) return null;
         for (String dir : pathEnv.split(File.pathSeparator)) {
             File f = new File(dir, cmd);
-            if (f.exists() && f.canExecute()) {
-                return f.getAbsolutePath();
-            }
+            if (f.exists() && f.canExecute()) return f.getAbsolutePath();
         }
         return null;
     }
