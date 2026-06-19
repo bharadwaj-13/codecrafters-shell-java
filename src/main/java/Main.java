@@ -57,12 +57,6 @@ for (int i = 0; i < argsList.size(); i++) {
 
 argsList = commandArgs;
 
-            if (argsList.isEmpty()) {
-                continue;
-            }
-
-            String cmd = argsList.get(0);
-
             // exit
             if (cmd.equals("exit")) {
                 break;
