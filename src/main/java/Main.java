@@ -158,7 +158,7 @@ public class Main {
     }
 
     if (escaping) {
-        current.append('\\');
+        current.append('\');
     }
 
     if (current.length() > 0) {
