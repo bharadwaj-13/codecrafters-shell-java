@@ -27,6 +27,8 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            reapCompletedJobs();  // Automatic reaping before every prompt
+
             System.out.print("$ ");
             System.out.flush();
 
@@ -133,6 +135,47 @@ public class Main {
         }
     }
 
+    private static void reapCompletedJobs() {
+        List<Job> doneJobs = new ArrayList<>();
+        for (Job job : bgJobs) {
+            if (job.status.equals("Running") && !job.process.isAlive()) {
+                job.status = "Done";
+                doneJobs.add(job);
+            }
+        }
+
+        // Display Done jobs
+        for (Job job : doneJobs) {
+            int index = bgJobs.indexOf(job);
+            char marker = ' ';
+            if (index == bgJobs.size() - 1) marker = '+';
+            else if (index == bgJobs.size() - 2) marker = '-';
+
+            System.out.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
+        }
+
+        // Remove them
+        bgJobs.removeIf(job -> job.status.equals("Done"));
+    }
+
+    private static void handleJobs(PrintStream outStream) {
+        reapCompletedJobs();  // Also reap before showing jobs
+
+        int total = bgJobs.size();
+        for (int i = 0; i < total; i++) {
+            Job job = bgJobs.get(i);
+            char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
+
+            if (job.status.equals("Done")) {
+                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
+            } else {
+                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
+            }
+        }
+
+        bgJobs.removeIf(job -> job.status.equals("Done"));
+    }
+
     private static void handleCd(String path, PrintStream errStream) {
         if (path.isEmpty() || path.equals("~")) {
             path = System.getenv("HOME") != null ? System.getenv("HOME") : System.getProperty("user.home");
@@ -154,28 +197,7 @@ public class Main {
         }
     }
 
-    private static void handleJobs(PrintStream outStream) {
-        for (Job job : bgJobs) {
-            if (job.status.equals("Running") && !job.process.isAlive()) {
-                job.status = "Done";
-            }
-        }
-
-        int total = bgJobs.size();
-        for (int i = 0; i < total; i++) {
-            Job job = bgJobs.get(i);
-            char marker = (i == total - 1) ? '+' : (i == total - 2) ? '-' : ' ';
-
-            if (job.status.equals("Done")) {
-                outStream.printf("[%d]%c  %-24s%s%n", job.id, marker, "Done", job.command);
-            } else {
-                outStream.printf("[%d]%c  %-24s%s &%n", job.id, marker, "Running", job.command);
-            }
-        }
-
-        bgJobs.removeIf(job -> job.status.equals("Done"));
-    }
-
+    // ==================== Pipeline & Other Methods (unchanged) ====================
     private static void executePipeline(String input) throws Exception {
         String[] pipeParts = input.split("\\s*\\|\\s*");
         List<Process> processes = new ArrayList<>();
