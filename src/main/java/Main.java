@@ -1,24 +1,27 @@
-import java.io.*;
-import java.util.*;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.File;
 
 public class Main {
-    private static File currentDirectory =
-            new File(System.getProperty("user.dir"));
-
     public static void main(String[] args) throws Exception {
         BufferedReader reader =
                 new BufferedReader(new InputStreamReader(System.in));
+
+        File currentDirectory =
+                new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
             System.out.flush();
 
             String input = reader.readLine();
+
             if (input == null) {
                 break;
             }
 
             input = input.trim();
+
             if (input.isEmpty()) {
                 continue;
             }
@@ -31,15 +34,6 @@ public class Main {
                     && parts.length > 1
                     && parts[1].equals("0")) {
                 break;
-            }
-
-            // echo
-            else if (command.equals("echo")) {
-                if (input.length() > 5) {
-                    System.out.println(input.substring(5));
-                } else {
-                    System.out.println();
-                }
             }
 
             // pwd
@@ -55,21 +49,26 @@ public class Main {
 
                 File newDir;
 
+                // cd ~
                 if (path.equals("~")) {
                     newDir =
                             new File(System.getenv("HOME"));
                 } else {
-                    File f = new File(path);
+                    File file = new File(path);
 
-                    if (f.isAbsolute()) {
-                        newDir = f;
-                    } else {
+                    // Absolute path
+                    if (file.isAbsolute()) {
+                        newDir = file;
+                    }
+                    // Relative path
+                    else {
                         newDir =
                                 new File(currentDirectory,
                                          path);
                     }
                 }
 
+                // Resolves ., .., ../../, etc.
                 newDir = newDir.getCanonicalFile();
 
                 if (newDir.exists()
@@ -78,101 +77,15 @@ public class Main {
                 } else {
                     System.out.println(
                             "cd: " + path
-                                    + ": No such file or directory");
+                            + ": No such file or directory");
                 }
             }
 
-            // type
-            else if (command.equals("type")) {
-                if (parts.length < 2) {
-                    continue;
-                }
-
-                String cmd = parts[1];
-
-                if (cmd.equals("echo")
-                        || cmd.equals("exit")
-                        || cmd.equals("type")
-                        || cmd.equals("pwd")
-                        || cmd.equals("cd")) {
-
-                    System.out.println(
-                            cmd + " is a shell builtin");
-                } else {
-                    File executable =
-                            findExecutable(cmd);
-
-                    if (executable != null) {
-                        System.out.println(
-                                cmd + " is "
-                                        + executable.getAbsolutePath());
-                    } else {
-                        System.out.println(
-                                cmd + ": not found");
-                    }
-                }
-            }
-
-            // external commands
+            // Unknown command
             else {
-                File executable =
-                        findExecutable(command);
-
-                if (executable == null) {
-                    System.out.println(
-                            command
-                                    + ": command not found");
-                } else {
-                    List<String> cmd =
-                            new ArrayList<>();
-                    cmd.add(
-                            executable.getAbsolutePath());
-
-                    for (int i = 1;
-                         i < parts.length;
-                         i++) {
-                        cmd.add(parts[i]);
-                    }
-
-                    ProcessBuilder pb =
-                            new ProcessBuilder(cmd);
-
-                    pb.directory(currentDirectory);
-                    pb.inheritIO();
-
-                    Process p = pb.start();
-                    p.waitFor();
-                }
+                System.out.println(
+                        command + ": command not found");
             }
         }
-    }
-
-    private static File findExecutable(
-            String command) {
-
-        String path = System.getenv("PATH");
-
-        if (path == null
-                || path.isEmpty()) {
-            return null;
-        }
-
-        String[] dirs =
-                path.split(File.pathSeparator);
-
-        // DO NOT SORT OR REVERSE.
-        // First match in PATH wins.
-        for (String dir : dirs) {
-            File file =
-                    new File(dir, command);
-
-            if (file.exists()
-                    && file.isFile()
-                    && file.canExecute()) {
-                return file;
-            }
-        }
-
-        return null;
     }
 }
