@@ -35,29 +35,27 @@ public class Main {
             String outputFile = null;
 String errorFile = null;
 
+List<String> commandArgs = new ArrayList<>();
+
 for (int i = 0; i < argsList.size(); i++) {
     String s = argsList.get(i);
 
     if (s.equals(">") || s.equals("1>")) {
         if (i + 1 < argsList.size()) {
             outputFile = argsList.get(i + 1);
-            argsList =
-                    new ArrayList<>(
-                            argsList.subList(0, i));
+            i++;
         }
-        break;
-    }
-
-    if (s.equals("2>")) {
+    } else if (s.equals("2>")) {
         if (i + 1 < argsList.size()) {
             errorFile = argsList.get(i + 1);
-            argsList =
-                    new ArrayList<>(
-                            argsList.subList(0, i));
+            i++;
         }
-        break;
+    } else {
+        commandArgs.add(s);
     }
 }
+
+argsList = commandArgs;
 
             if (argsList.isEmpty()) {
                 continue;
