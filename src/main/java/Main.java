@@ -3,6 +3,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Scanner;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     private static Path currentWorkingDirectory = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
@@ -15,26 +17,37 @@ public class Main {
             if (!sc.hasNextLine()) {
                 break;
             }
-            String input = sc.nextLine().trim();
+            String input = sc.nextLine();
 
-            if (input.isEmpty()) {
+            // Parse the command line into arguments handling single quotes
+            List<String> argsList = parseArguments(input);
+            if (argsList.isEmpty()) {
                 continue;
             }
 
-            if (input.equals("exit")) {
+            String cmd = argsList.get(0);
+
+            if (cmd.equals("exit")) {
                 break;
-            } else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
-            } else if (input.equals("pwd")) {
+            } else if (cmd.equals("echo")) {
+                // For echo, print all parsed arguments separated by a single space
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i < argsList.size(); i++) {
+                    sb.append(argsList.get(i));
+                    if (i < argsList.size() - 1) {
+                        sb.append(" ");
+                    }
+                }
+                System.out.println(sb.toString());
+            } else if (cmd.equals("pwd")) {
                 System.out.println(currentWorkingDirectory.toString());
-            } else if (input.startsWith("cd ")) {
-                String originalTarget = input.substring(3).trim();
+            } else if (cmd.equals("cd")) {
+                String originalTarget = argsList.size() > 1 ? argsList.get(1) : "";
                 String targetDir = originalTarget;
                 
-                // Handle the tilde (~) expansion securely
                 String homeEnv = System.getenv("HOME");
                 if (homeEnv == null) {
-                    homeEnv = System.getProperty("user.home"); // Fallback safety
+                    homeEnv = System.getProperty("user.home");
                 }
 
                 if (targetDir.equals("~")) {
@@ -58,37 +71,73 @@ public class Main {
                     currentWorkingDirectory = resolvedPath;
                     System.setProperty("user.dir", currentWorkingDirectory.toString());
                 } else {
-                    // Always report back the original input string given by the user
                     System.out.println("cd: " + originalTarget + ": No such file or directory");
                 }
-            } else if (input.startsWith("type ")) {
-                String cmd = input.substring(5).trim();
-                if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("exit") || cmd.equals("pwd") || cmd.equals("cd")) {
-                    System.out.println(cmd + " is a shell builtin");
+            } else if (cmd.equals("type")) {
+                String typeCmd = argsList.size() > 1 ? argsList.get(1) : "";
+                if (typeCmd.equals("echo") || typeCmd.equals("type") || typeCmd.equals("exit") || typeCmd.equals("pwd") || typeCmd.equals("cd")) {
+                    System.out.println(typeCmd + " is a shell builtin");
                 } else {
-                    String foundPath = findExecutable(cmd);
+                    String foundPath = findExecutable(typeCmd);
                     if (foundPath != null) {
-                        System.out.println(cmd + " is " + foundPath);
+                        System.out.println(typeCmd + " is " + foundPath);
                     } else {
-                        System.out.println(cmd + ": not found");
+                        System.out.println(typeCmd + ": not found");
                     }
                 }
             } else {
-                String[] parts = input.split("\\s+");
-                String cmd = parts[0];
                 String executablePath = findExecutable(cmd);
 
                 if (executablePath != null) {
-                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    // Pass the correctly parsed argument array to ProcessBuilder
+                    ProcessBuilder pb = new ProcessBuilder(argsList);
                     pb.directory(currentWorkingDirectory.toFile());
                     pb.inheritIO();
                     Process process = pb.start();
                     process.waitFor();
                 } else {
-                    System.out.println(input + ": command not found");
+                    System.out.println(cmd + ": command not found");
                 }
             }
         }
+    }
+
+    /**
+     * Parses the command line string into separate arguments.
+     * Handles single quotes (''), preserves internal spaces, and concatenates adjacent strings.
+     */
+    private static List<String> parseArguments(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder currentToken = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasContent = false; // Tracks if a token has been initiated (even if it's empty quotes '')
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true; // Mark as true so empty quotes '' register as part of a token context
+            } else if (Character.isWhitespace(c) && !inSingleQuotes) {
+                // If we hit whitespace outside quotes, it ends the current token
+                if (hasContent || currentToken.length() > 0) {
+                    tokens.add(currentToken.toString());
+                    currentToken.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                // Add character literally
+                currentToken.append(c);
+                hasContent = true;
+            }
+        }
+
+        // Add the final token if one exists
+        if (hasContent || currentToken.length() > 0) {
+            tokens.add(currentToken.toString());
+        }
+
+        return tokens;
     }
 
     private static String findExecutable(String cmd) {
