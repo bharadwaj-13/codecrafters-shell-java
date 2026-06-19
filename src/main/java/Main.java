@@ -5,7 +5,6 @@ import java.nio.file.Paths;
 import java.util.Scanner;
 
 public class Main {
-    // Keep an explicit track of the current directory as an absolute path
     private static Path currentWorkingDirectory = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
@@ -29,28 +28,38 @@ public class Main {
             } else if (input.equals("pwd")) {
                 System.out.println(currentWorkingDirectory.toString());
             } else if (input.startsWith("cd ")) {
-                String targetDir = input.substring(3).trim();
+                String originalTarget = input.substring(3).trim();
+                String targetDir = originalTarget;
                 
+                // Handle the tilde (~) expansion securely
+                String homeEnv = System.getenv("HOME");
+                if (homeEnv == null) {
+                    homeEnv = System.getProperty("user.home"); // Fallback safety
+                }
+
+                if (targetDir.equals("~")) {
+                    targetDir = homeEnv;
+                } else if (targetDir.startsWith("~/")) {
+                    targetDir = homeEnv + targetDir.substring(1);
+                }
+
                 Path targetPath = Paths.get(targetDir);
                 Path resolvedPath;
                 
-                // Explicitly check if the target is absolute or relative
                 if (targetPath.isAbsolute()) {
                     resolvedPath = targetPath.normalize();
                 } else {
-                    // Manually stitch the relative path onto our tracked absolute directory
                     resolvedPath = currentWorkingDirectory.resolve(targetPath).normalize();
                 }
 
-                // Convert to a File object for more reliable existence checks across simulated environments
                 File dir = resolvedPath.toFile();
 
                 if (dir.exists() && dir.isDirectory()) {
                     currentWorkingDirectory = resolvedPath;
-                    // Keep user.dir updated just in case external utilities need it
                     System.setProperty("user.dir", currentWorkingDirectory.toString());
                 } else {
-                    System.out.println("cd: " + targetDir + ": No such file or directory");
+                    // Always report back the original input string given by the user
+                    System.out.println("cd: " + originalTarget + ": No such file or directory");
                 }
             } else if (input.startsWith("type ")) {
                 String cmd = input.substring(5).trim();
@@ -71,7 +80,6 @@ public class Main {
 
                 if (executablePath != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
-                    // Crucial: use our explicitly tracked directory state 
                     pb.directory(currentWorkingDirectory.toFile());
                     pb.inheritIO();
                     Process process = pb.start();
