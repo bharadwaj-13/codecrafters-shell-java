@@ -69,9 +69,6 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        // TODO: Uncomment the code below to pass the first stage
-        // System.out.print("$ ");
-
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
@@ -80,13 +77,13 @@ public class Main {
             if (!scanner.hasNextLine()) {
                 break;
             }
-            String input = scanner.nextLine();
+            String input = scanner.nextLine().trim();  // added trim for safety
             if (input.equals("exit")) {
                 break;
             } else if (input.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             } else if (input.startsWith("cd ")) {
-                String dirString = input.substring(3);
+                String dirString = input.substring(3).trim();
                 if (dirString.startsWith("~")) {
                     String home = System.getenv("HOME");
                     if (home != null) {
