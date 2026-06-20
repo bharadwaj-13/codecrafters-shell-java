@@ -169,9 +169,8 @@ public class Main {
                     }
                 }
             } else if (input.contains("|")) {
-                handlePipeline(line);  // Pass original line (with possible &)
+                handlePipeline(line);
             } else {
-                // Single command
                 executeSingleCommand(line);
             }
         }
@@ -280,22 +279,35 @@ public class Main {
 
         try {
             List<ProcessBuilder> builders = new ArrayList<>();
-            for (List<String> cmdArgs : commands) {
+            for (int i = 0; i < commands.size(); i++) {
+                List<String> cmdArgs = commands.get(i);
+                String cmd = cmdArgs.get(0);
+                String pathStr = getExecutablePath(cmd);
+                if (pathStr == null) {
+                    System.out.println(cmd + ": command not found");
+                    return;
+                }
                 ProcessBuilder pb = new ProcessBuilder(cmdArgs);
                 pb.directory(new File(System.getProperty("user.dir")));
+
+                // Only the last command inherits output (critical for startPipeline)
+                if (i == commands.size() - 1) {
+                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+
                 builders.add(pb);
             }
 
             List<Process> processes = ProcessBuilder.startPipeline(builders);
 
-            if (runInBackground) {
+            if (!runInBackground) {
+                processes.get(processes.size() - 1).waitFor();
+            } else {
                 Process lastProcess = processes.get(processes.size() - 1);
                 System.out.println("[" + nextJobNumber + "] " + lastProcess.pid());
                 jobsList.add(new Job(nextJobNumber, lastProcess.pid(), line.trim(), lastProcess));
                 nextJobNumber++;
-            } else {
-                // Wait for the entire pipeline to finish
-                processes.get(processes.size() - 1).waitFor();
             }
         } catch (Exception e) {
             System.out.println("pipeline: " + e.getMessage());
@@ -326,23 +338,30 @@ public class Main {
             char c = input.charAt(i);
 
             if (c == '\\' && !inSingleQuotes) {
-                if (inDoubleQuotes && i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
-                    if (next == '\\' || next == '"' || next == '$' || next == '`') {
-                        currentArg.append(next);
+                if (inDoubleQuotes) {
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+                        if (next == '\\' || next == '"' || next == '$' || next == '`') {
+                            currentArg.append(next);
+                            i++;
+                            inWord = true;
+                        } else {
+                            currentArg.append(c);
+                            inWord = true;
+                        }
+                    } else {
+                        currentArg.append(c);
+                        inWord = true;
+                    }
+                } else {
+                    if (i + 1 < input.length()) {
+                        currentArg.append(input.charAt(i + 1));
                         i++;
                         inWord = true;
                     } else {
                         currentArg.append(c);
                         inWord = true;
                     }
-                } else if (i + 1 < input.length()) {
-                    currentArg.append(input.charAt(i + 1));
-                    i++;
-                    inWord = true;
-                } else {
-                    currentArg.append(c);
-                    inWord = true;
                 }
             } else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
