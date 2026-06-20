@@ -1,4 +1,4 @@
-import java.io.*;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -100,13 +100,8 @@ public class Main {
                 }
             } else if (input.equals("echo")) {
                 System.out.println();
-            } else if (input.startsWith("echo ")) {
-                // Only handle echo as builtin when NOT in a pipeline
-                if (!input.contains("|")) {
-                    handleEchoBuiltin(input);
-                } else {
-                    handlePipeline(line);
-                }
+            } else if (input.startsWith("echo ") && !input.contains("|")) {
+                handleEchoBuiltin(input);
             } else if (input.equals("jobs")) {
                 reapJobs(true);
             } else if (input.startsWith("type ")) {
@@ -167,8 +162,7 @@ public class Main {
             try {
                 if (isAppend) {
                     Files.writeString(Path.of(outPath), output + "\n",
-                            java.nio.file.StandardOpenOption.CREATE,
-                            java.nio.file.StandardOpenOption.APPEND);
+                            java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
                 } else {
                     Files.writeString(Path.of(outPath), output + "\n");
                 }
@@ -176,8 +170,7 @@ public class Main {
         } else if (outPath != null && isErrorRedirect) {
             try {
                 if (isAppend) {
-                    Files.writeString(Path.of(outPath), "",
-                            java.nio.file.StandardOpenOption.CREATE,
+                    Files.writeString(Path.of(outPath), "", java.nio.file.StandardOpenOption.CREATE,
                             java.nio.file.StandardOpenOption.APPEND);
                 } else {
                     Files.writeString(Path.of(outPath), "");
@@ -195,7 +188,7 @@ public class Main {
         if (parts.isEmpty()) return;
 
         boolean runInBackground = false;
-        if (parts.get(parts.size() - 1).equals("&")) {
+        if (!parts.isEmpty() && parts.get(parts.size() - 1).equals("&")) {
             runInBackground = true;
             parts.remove(parts.size() - 1);
         }
@@ -237,8 +230,11 @@ public class Main {
                 pb.directory(new File(System.getProperty("user.dir")));
 
                 if (outFile != null) {
-                    if (isAppend) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(outFile)));
-                    else pb.redirectOutput(new File(outFile));
+                    if (isAppend) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(outFile)));
+                    } else {
+                        pb.redirectOutput(new File(outFile));
+                    }
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 } else if (errFile != null) {
                     pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -294,29 +290,17 @@ public class Main {
                 List<String> cmdArgs = commands.get(i);
                 String cmdName = cmdArgs.get(0);
 
-                if (isBuiltin(cmdName)) {
-                    // For built-ins in pipeline, we create a small Java process that runs the builtin
-                    // This is a simple but effective way for this stage
-                    List<String> wrapper = new ArrayList<>();
-                    wrapper.add("java");
-                    wrapper.add("-cp");
-                    wrapper.add(System.getProperty("java.class.path"));
-                    wrapper.add("Main$BuiltinRunner");
-                    wrapper.add(cmdName);
-                    wrapper.addAll(cmdArgs.subList(1, cmdArgs.size()));
-                    ProcessBuilder pb = new ProcessBuilder(wrapper);
-                    pb.directory(new File(System.getProperty("user.dir")));
-                    builders.add(pb);
-                } else {
-                    String pathStr = getExecutablePath(cmdName);
-                    if (pathStr == null) {
-                        System.out.println(cmdName + ": command not found");
-                        return;
-                    }
-                    ProcessBuilder pb = new ProcessBuilder(cmdArgs);
-                    pb.directory(new File(System.getProperty("user.dir")));
-                    builders.add(pb);
-                }
+                ProcessBuilder pb = new ProcessBuilder(cmdArgs);
+                pb.directory(new File(System.getProperty("user.dir")));
+
+                // Only the LAST command should output to the terminal
+                if (i == commands.size() - 1) {
+                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                } 
+                // Previous commands redirect output to next process (handled by startPipeline)
+
+                builders.add(pb);
             }
 
             List<Process> processes = ProcessBuilder.startPipeline(builders);
@@ -331,29 +315,6 @@ public class Main {
             }
         } catch (Exception e) {
             System.out.println("pipeline: " + e.getMessage());
-        }
-    }
-
-    private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo") || cmd.equals("pwd") || cmd.equals("cd") ||
-               cmd.equals("jobs") || cmd.equals("type") || cmd.equals("exit");
-    }
-
-    // Helper class to run builtins from a separate process for pipelines
-    public static class BuiltinRunner {
-        public static void main(String[] args) {
-            String builtin = args[0];
-            String[] builtinArgs = new String[args.length - 1];
-            System.arraycopy(args, 1, builtinArgs, 0, builtinArgs.length);
-
-            if (builtin.equals("echo")) {
-                String output = String.join(" ", builtinArgs);
-                System.out.println(output);
-            } else if (builtin.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
-            }
-            // Add other builtins if needed in future stages
-            System.exit(0);
         }
     }
 
@@ -381,30 +342,22 @@ public class Main {
             char c = input.charAt(i);
 
             if (c == '\\' && !inSingleQuotes) {
-                if (inDoubleQuotes) {
-                    if (i + 1 < input.length()) {
-                        char next = input.charAt(i + 1);
-                        if (next == '\\' || next == '"' || next == '$' || next == '`') {
-                            currentArg.append(next);
-                            i++;
-                            inWord = true;
-                        } else {
-                            currentArg.append(c);
-                            inWord = true;
-                        }
-                    } else {
-                        currentArg.append(c);
-                        inWord = true;
-                    }
-                } else {
-                    if (i + 1 < input.length()) {
-                        currentArg.append(input.charAt(i + 1));
+                if (inDoubleQuotes && i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    if (next == '\\' || next == '"' || next == '$' || next == '`') {
+                        currentArg.append(next);
                         i++;
-                        inWord = true;
                     } else {
                         currentArg.append(c);
-                        inWord = true;
                     }
+                    inWord = true;
+                } else if (i + 1 < input.length()) {
+                    currentArg.append(input.charAt(i + 1));
+                    i++;
+                    inWord = true;
+                } else {
+                    currentArg.append(c);
+                    inWord = true;
                 }
             } else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
