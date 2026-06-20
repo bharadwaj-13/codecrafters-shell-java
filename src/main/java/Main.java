@@ -77,7 +77,7 @@ public class Main {
             if (!scanner.hasNextLine()) {
                 break;
             }
-            String input = scanner.nextLine().trim();  // added trim for safety
+            String input = scanner.nextLine().trim();
             if (input.equals("exit")) {
                 break;
             } else if (input.equals("pwd")) {
@@ -174,7 +174,11 @@ public class Main {
                         System.out.println(cmd + ": not found");
                     }
                 }
+            } else if (input.contains("|")) {
+                // Handle pipeline
+                handlePipeline(input);
             } else {
+                // Single command (existing logic)
                 List<String> parts = parseArguments(input);
                 if (parts.isEmpty()) continue;
 
@@ -256,6 +260,60 @@ public class Main {
                     System.out.println(commandName + ": command not found");
                 }
             }
+        }
+    }
+
+    private static void handlePipeline(String input) {
+        // Split by | but keep the full original for job display if background
+        String[] pipelineParts = input.split("\\s*\\|\\s*");
+        List<List<String>> commands = new ArrayList<>();
+
+        for (String part : pipelineParts) {
+            List<String> args = parseArguments(part);
+            if (!args.isEmpty()) {
+                commands.add(args);
+            }
+        }
+
+        if (commands.isEmpty()) return;
+
+        boolean runInBackground = false;
+        if (input.trim().endsWith("&")) {
+            runInBackground = true;
+            // Remove & from last command if present
+            List<String> lastCmd = commands.get(commands.size() - 1);
+            if (!lastCmd.isEmpty() && lastCmd.get(lastCmd.size() - 1).equals("&")) {
+                lastCmd.remove(lastCmd.size() - 1);
+            }
+        }
+
+        if (commands.isEmpty()) return;
+
+        try {
+            List<ProcessBuilder> builders = new ArrayList<>();
+            for (List<String> cmdArgs : commands) {
+                ProcessBuilder pb = new ProcessBuilder(cmdArgs);
+                pb.directory(new File(System.getProperty("user.dir")));
+                builders.add(pb);
+            }
+
+            // Start the pipeline
+            List<Process> processes = ProcessBuilder.startPipeline(builders);
+
+            // For background, we only track the last process
+            if (runInBackground) {
+                Process lastProcess = processes.get(processes.size() - 1);
+                System.out.println("[" + nextJobNumber + "] " + lastProcess.pid());
+                String fullCommand = input.trim();
+                jobsList.add(new Job(nextJobNumber, lastProcess.pid(), fullCommand, lastProcess));
+                nextJobNumber++;
+            } else {
+                // Wait for the last process
+                processes.get(processes.size() - 1).waitFor();
+            }
+
+        } catch (Exception e) {
+            System.out.println("pipeline: " + e.getMessage());
         }
     }
 
